@@ -1,10 +1,36 @@
-// Tài khoản: lưu trên Upstash Redis nếu có cấu hình, không thì lưu vào users.json
+// Tài khoản: lưu vào GitHub Gist bí mật (GITHUB_TOKEN) hoặc Upstash, không có thì lưu vào users.json
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { UPSTASH_REDIS_REST_URL: URL_, UPSTASH_REDIS_REST_TOKEN: KEY } = process.env;
 const FILE = path.join(__dirname, 'users.json');
 const users = new Map();
+const ADMIN = (process.env.ADMIN_USER || 'toibigay').toLowerCase();
+const GH = process.env.GITHUB_TOKEN;
+const GIST_FILE = 'ohiochess-users.json';
+const persistent = !!(GH || (URL_ && KEY));
+let gistId = null;
+
+async function github(url, method = 'GET', body) {
+  const res = await fetch('https://api.github.com' + url, { method, body: body && JSON.stringify(body),
+    headers: { Authorization: 'Bearer ' + GH, Accept: 'application/vnd.github+json', 'User-Agent': 'ohiochess' } });
+  if (!res.ok) throw new Error('GitHub lỗi ' + res.status + ' (kiểm tra GITHUB_TOKEN có quyền gist)');
+  return res.json();
+}
+// Tìm Gist đã lưu trước đó, chưa có thì tạo mới
+async function loadGist() {
+  for (let page = 1; !gistId; page++) {
+    const list = await github('/gists?per_page=100&page=' + page);
+    gistId = list.find(g => g.files[GIST_FILE])?.id;
+    if (list.length < 100) break;
+  }
+  if (!gistId) {
+    gistId = (await github('/gists', 'POST', { public: false, files: { [GIST_FILE]: { content: '[]' } } })).id;
+    return '[]';
+  }
+  const file = (await github('/gists/' + gistId)).files[GIST_FILE];
+  return file.truncated ? (await fetch(file.raw_url)).text() : file.content;
+}
 let chain = Promise.resolve();
 
 async function redis(command) {
@@ -13,14 +39,15 @@ async function redis(command) {
   return (await res.json()).result;
 }
 async function load() {
-  const text = URL_ ? await redis(['GET', 'ohiochess:users']) : fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : null;
+  const text = GH ? await loadGist() : URL_ ? await redis(['GET', 'ohiochess:users']) : fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : null;
   for (const [k, v] of JSON.parse(text || '[]')) users.set(k, v);
-  console.log(URL_ ? 'Lưu tài khoản trên Upstash' : 'CẢNH BÁO: lưu tài khoản vào file, sẽ mất khi Render khởi động lại');
+  console.log(GH ? 'Lưu tài khoản trên GitHub Gist' : URL_ ? 'Lưu tài khoản trên Upstash' : 'CẢNH BÁO: lưu tài khoản vào file, sẽ mất khi Render khởi động lại');
 }
 function save() {
   chain = chain.then(async () => {
     const text = JSON.stringify([...users]);
-    if (URL_) await redis(['SET', 'ohiochess:users', text]);
+    if (GH) await github('/gists/' + gistId, 'PATCH', { files: { [GIST_FILE]: { content: text } } });
+    else if (URL_) await redis(['SET', 'ohiochess:users', text]);
     else fs.writeFileSync(FILE, text);
   }).catch(e => console.error('Không lưu được tài khoản:', e.message));
 }
@@ -36,6 +63,8 @@ async function register(name, pass) {
   if (!/^\w{3,16}$/.test(name)) throw new Error('Tên gồm 3–16 chữ không dấu, số hoặc _');
   if (pass.length < 6 || pass.length > 72) throw new Error('Mật khẩu từ 6 đến 72 ký tự');
   const key = name.toLowerCase(), salt = crypto.randomBytes(16).toString('hex');
+  // Đặt biến ADMIN_PASSWORD để không ai khác đăng ký mất tên admin
+  if (key === ADMIN && process.env.ADMIN_PASSWORD && pass !== process.env.ADMIN_PASSWORD) throw new Error('Tên này được dành riêng');
   const h = await hash(pass, salt);
   if (users.has(key) || taken(key)) throw new Error('Tên này đã có người dùng');
   users.set(key, { name, salt, hash: h, elo: 1, sessions: [], joined: Date.now() });
@@ -76,7 +105,7 @@ const get = key => users.get(key);
 // name = tên hiển thị (đổi được), id = tên đăng nhập gốc (mã định danh, không đổi)
 function card(key) {
   const u = users.get(key);
-  return { key, id: u.name, name: u.display || u.name, elo: u.elo, bio: u.bio || '', avatar: u.avatar || 0 };
+  return { key, id: u.name, name: u.display || u.name, elo: u.elo, bio: u.bio || '', avatar: u.avatar || 0, admin: key === ADMIN };
 }
 const low = t => t.normalize('NFC').toLowerCase();
 const taken = (name, me) => [...users].some(([k, u]) => k !== me && (k === low(name) || low(u.display || '') === low(name)));
@@ -84,7 +113,7 @@ function edit(key, display, bio, avatar) {
   display = display.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (!/^[\p{L}\p{N} _.-]{2,20}$/u.test(display)) throw new Error('Tên hiển thị gồm 2–20 chữ, số, khoảng trắng, _ . -');
   if (taken(display, key)) throw new Error('Tên này đã có người dùng');
-  Object.assign(users.get(key), { display, bio: bio.trim().slice(0, 200), avatar: [0, 1, 2, 3, 4, 5].includes(avatar) ? avatar : 0 });
+  Object.assign(users.get(key), { display, bio: bio.trim().slice(0, 200), avatar: [0, 1, 2, 3, 4, 5, ...(key === ADMIN ? [6] : [])].includes(avatar) ? avatar : 0 });
   save();
 }
 function search(q, me) {
@@ -108,4 +137,4 @@ function friend(me, other, action) {
   save();
 }
 const social = key => ({ friends: (users.get(key).friends || []).map(card), requests: (users.get(key).requests || []).map(card) });
-module.exports = { record, seen, detail, card, edit, search, relation, friend, social, load, register, login, resume, logout, setElo, get };
+module.exports = { persistent, record, seen, detail, card, edit, search, relation, friend, social, load, register, login, resume, logout, setElo, get };
