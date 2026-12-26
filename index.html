@@ -78,6 +78,7 @@ aside{width:100%;margin:auto}
 #rules{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
 #rules button{border:3px solid #0000;opacity:.55;font-size:14px}#rules button.on{border-color:var(--gold);opacity:1}
 #rules svg{display:block;width:48px;height:48px;margin:0 auto 4px}
+#roomList{display:grid;gap:8px;width:100%;max-height:40vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -290,6 +291,8 @@ aside{width:100%;margin:auto}
   <button class="main" id="create">Tạo phòng mới</button>
   <div><input id="code" maxlength="6" placeholder="Mã phòng" aria-label="Mã phòng" size="9"> <button id="join">Vào phòng</button></div>
   <p id="error" role="alert"></p>
+  <b>Phòng đang chờ</b>
+  <div id="roomList"></div>
   <button class="back">Quay lại</button>
 </section>
 
@@ -314,6 +317,10 @@ aside{width:100%;margin:auto}
 </div>
 </div>
 
+<div id="ask" class="modal" hidden><div class="card" role="dialog" aria-label="Có người xin vào phòng">
+  <h3>Có người muốn chơi</h3><p id="askText"></p>
+  <button class="main" id="yes">Đồng ý</button><button id="no">Từ chối</button>
+</div></div>
 <div id="end" hidden><div class="card" role="dialog" aria-label="Kết quả ván cờ">
   <div id="endKing"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endElo"></p>
   <button class="main" id="endAgain">Chơi lại</button><button id="endClose">Xem bàn cờ</button><button id="endHome">Màn hình chính</button>
@@ -824,11 +831,28 @@ function connect(then) {
   s.onerror = () => { s.remove(); $('error').textContent = 'Chế độ online cần máy chủ. Hãy chạy game bằng npm start hoặc trên Render.'; };
   s.onload = () => {
     socket = io();
+    socket.on('rooms', list => {
+      $('roomList').innerHTML = list.length ? '' : '<p>Chưa có phòng nào.</p>';
+      for (const r of list) {
+        const b = document.createElement('button');
+        b.innerHTML = `Phòng ${r.code} · ${badge(r.elo, 20)}${r.elo} Elo` + (r.busy ? ' · đang có người xin vào' : '');
+        b.disabled = r.busy;
+        b.onclick = () => socket.emit('join', { code: r.code, elo: myElo() });
+        $('roomList').appendChild(b);
+      }
+    });
+    socket.on('waiting', c => { $('error').textContent = `Đang chờ chủ phòng ${c} đồng ý…`; });
+    socket.on('approved', d => { room = d; socket.emit('join', { code: d.code, token: d.token, elo: myElo() }); });
+    socket.on('request', r => {
+      $('ask').hidden = !r;
+      if (r) $('askText').innerHTML = `${badge(r.elo, 40)} Người chơi ${r.elo} Elo xin vào phòng.`;
+    });
     socket.on('connect', () => {
+      socket.emit('list');
       if (room) socket.emit('join', { code: room.code, token: room.token, elo: myElo() });
     });
     socket.on('disconnect', () => { if (mode === 'online') $('status').textContent = 'Mất kết nối, đang thử lại…'; });
-    socket.on('problem', t => { room = null; mode = null; show('lobby'); $('error').textContent = t; });
+    socket.on('problem', t => { room = null; mode = null; show('lobby'); $('error').textContent = t; socket.emit('list'); });
     socket.on('joined', d => {
       room = d; me = d.color; sel = pre = null;
       try { sessionStorage.setItem('chess', JSON.stringify(d)); history.replaceState(null, '', '/?room=' + d.code); } catch {}
@@ -871,15 +895,17 @@ $('hint').onclick = () => {
   hint = think(game, 1000); render();
 };
 $('goBot').onclick = () => show('botSetup');
-$('goOnline').onclick = () => { $('error').textContent = ''; show('lobby'); connect(); };
-document.querySelectorAll('.back').forEach(b => b.onclick = () => show('menu'));
+$('goOnline').onclick = () => { $('error').textContent = ''; show('lobby'); connect(() => socket.emit('list')); };
+$('yes').onclick = () => { socket.emit('answer', true); $('ask').hidden = true; };
+$('no').onclick = () => { socket.emit('answer', false); $('ask').hidden = true; };
+document.querySelectorAll('.back').forEach(b => b.onclick = () => { if (socket) socket.emit('cancel'); room = null; show('menu'); });
 $('startBot').onclick = startBot;
 $('create').onclick = () => connect(() => socket.emit('create', { elo: myElo() }));
 $('join').onclick = () => connect(() => socket.emit('join', { code: $('code').value, elo: myElo() }));
 $('resign').onclick = () => socket.emit('resign');
 $('again').onclick = () => mode === 'bot' ? startBot() : socket.emit('rematch');
 $('leave').onclick = () => {
-  token++; mode = null; room = null; sel = pre = null;
+  token++; mode = null; room = null; $('ask').hidden = true; sel = pre = null;
   if (socket) { socket.disconnect(); socket = null; }
   try { sessionStorage.removeItem('chess'); history.replaceState(null, '', location.pathname); } catch {}
   show('menu');

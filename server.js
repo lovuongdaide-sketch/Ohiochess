@@ -79,24 +79,54 @@ function send(code) {
   };
   for (const color of ['w', 'b']) {
     const p = room.players[color];
-    if (!p?.id) continue;
-    const moves = !room.result && state.ready && c.turn() === color
-      ? c.moves({ verbose: true }).map(m => ({ from: m.from, to: m.to, promotion: m.promotion }))
-      : [];
-    io.to(p.id).emit('state', { ...state, moves });
+    if (p?.id) io.to(p.id).emit('state', state);
   }
+  lobby();
 }
 
+// Phòng đang chờ người thứ hai
+const openRooms = () => [...rooms].filter(([, r]) => r.players.w?.id && !r.players.b || r.players.b?.id && !r.players.w)
+  .map(([code, r]) => ({ code, elo: (r.players.w || r.players.b).elo, busy: !!r.pending }));
+const lobby = () => io.to('lobby').emit('rooms', openRooms());
+
 io.on('connection', socket => {
-  let code = null, color = null;
+  let code = null, color = null, asking = null;
+
+  socket.on('list', () => { socket.join('lobby'); socket.emit('rooms', openRooms()); });
+
+  // Hủy lời xin vào phòng
+  function cancel() {
+    const room = rooms.get(asking);
+    asking = null;
+    if (room?.pending?.id !== socket.id) return;
+    room.pending = null;
+    for (const k of ['w', 'b']) if (room.players[k]?.id) io.to(room.players[k].id).emit('request', null);
+    lobby();
+  }
+  socket.on('cancel', cancel);
+
+  socket.on('answer', ok => {
+    const room = rooms.get(code), req = room?.pending;
+    if (!req) return;
+    room.pending = null;
+    const free = ['w', 'b'].find(k => !room.players[k]);
+    if (ok && free) {
+      const token = crypto.randomUUID();
+      room.players[free] = { elo: req.elo, id: null, token };
+      io.to(req.id).emit('approved', { code, token });
+    } else io.to(req.id).emit('problem', 'Chủ phòng đã từ chối.');
+    lobby();
+  });
 
   function enter(c, col, token, elo) {
-    code = c; color = col;
+    code = c; color = col; asking = null;
+    socket.leave('lobby');
     const room = rooms.get(code);
     clearTimeout(room.expire);
     room.players[color] = { elo: clampElo(elo), ...room.players[color], id: socket.id, token };
     socket.emit('joined', { code, color, token });
     send(code);
+    if (room.pending) socket.emit('request', { elo: room.pending.elo });
   }
 
   socket.on('create', data => {
@@ -119,7 +149,15 @@ io.on('connection', socket => {
     if (old) return enter(c, old, data.token);
     const free = ['w', 'b'].find(k => !room.players[k]);
     if (!free) return socket.emit('problem', 'Phòng đã đủ hai người.');
-    enter(c, free, crypto.randomUUID(), data.elo);
+    const host = room.players.w || room.players.b;
+    if (!host.id) return socket.emit('problem', 'Chủ phòng đang không kết nối.');
+    if (room.pending && room.pending.id !== socket.id) return socket.emit('problem', 'Đang có người khác xin vào phòng này.');
+    cancel();
+    asking = c;
+    room.pending = { id: socket.id, elo: clampElo(data.elo) };
+    io.to(host.id).emit('request', { elo: room.pending.elo });
+    socket.emit('waiting', c);
+    lobby();
   });
 
   socket.on('move', m => {
@@ -183,11 +221,16 @@ io.on('connection', socket => {
   socket.data.setColor = k => { color = k; };
 
   socket.on('disconnect', () => {
+    cancel();
     const room = rooms.get(code);
     if (!room) return;
     const p = room.players[color];
     if (p?.id !== socket.id) return;
     p.id = null;
+    if (room.pending && !room.players.w?.id && !room.players.b?.id) {
+      io.to(room.pending.id).emit('problem', 'Chủ phòng đã rời đi.');
+      room.pending = null;
+    }
     send(code);
     if (!room.players.w?.id && !room.players.b?.id) {
       const gameCode = code;
