@@ -3,12 +3,23 @@ const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const MangoChess = require('./public/engine.js');
+const fs = require('fs');
+// Tìm file trong thư mục public trước, không có thì tìm ở ngoài cùng
+function find(name) {
+  const found = [path.join(__dirname, 'public', name), path.join(__dirname, name)].find(p => fs.existsSync(p));
+  if (!found) {
+    console.error('THIẾU FILE ' + name + '. Các file đang có:', fs.readdirSync(__dirname));
+    process.exit(1);
+  }
+  return found;
+}
+const MangoChess = require(find('engine.js'));
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
-app.use(express.static(path.join(__dirname, 'public')));
+const page = find('index.html');
+app.get('/', (req, res) => res.sendFile(page));
 
 const START_MS = 10 * 60 * 1000; // thời gian mỗi bên
 const rooms = new Map();
