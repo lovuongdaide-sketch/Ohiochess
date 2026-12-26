@@ -406,6 +406,7 @@ h2{margin:0;font-family:Georgia,serif}
 <button id="horse" class="admin" hidden aria-label="Bảng admin"><svg viewBox="0 0 40 40"><use href="#wn"/></svg></button>
 <div id="adminBox" class="admin" hidden>
   <div id="adminHead">♞ Admin · kéo để di chuyển</div>
+  <label>Máy suy nghĩ <select id="aThink"><option value="0.5">0,5 giây</option><option value="2" selected>2 giây</option><option value="5">5 giây</option><option value="10">10 giây</option></select></label>
   <label><input type="checkbox" id="aArrow"> Mũi tên chỉ nước đi</label>
   <label><input type="checkbox" id="aAuto"> Tự đánh</label>
   <label>Chờ mỗi nước: <b id="aDelayText">0,1 giây</b><input type="range" id="aDelay" min="0" max="10000" step="100" value="100"></label>
@@ -525,7 +526,7 @@ function next(s, m) {
   // Vua hoặc tòa thành đã đi, hay vua từng bị chiếu, thì mất quyền Hyper
   const done = () => {
     for (const [c, squares] of [['w', [75, 70, 79]], ['b', [5, 0, 9]]])
-      if ((!m.mango && squares.includes(m.from)) || inCheck(n, c)) n.hyper = n.hyper.replace(c, '');
+      if (n.hyper.includes(c) && ((!m.mango && squares.includes(m.from)) || inCheck(n, c))) n.hyper = n.hyper.replace(c, '');
     return n;
   };
   if (m.mango) { if (!m.laser) b[m.from] = { ...p, x: false }; b[m.to] = shielded ? { ...t, x: false } : null; return done(); }
@@ -616,7 +617,66 @@ function think(g, elo) {
   const { m } = list[0];
   return { from: sq(m.from), to: sq(m.to), promotion: m.promotion };
 }
-if (typeof module !== 'undefined') module.exports = MangoChess;
+/* Bộ não của admin: tìm sâu dần, tính hết chuỗi ăn quân */
+const TIME_UP = {};
+const order2 = list => list.sort((x, y) => (gain(y) && gain(y) * 10 - VAL[y.p]) - (gain(x) && gain(x) * 10 - VAL[x.p]));
+const tagged = s => pseudo(s).map(m => (m.p = s.b[m.from].type, m));
+const takesKing = moves => moves.some(m => m.captured === 'k' && !m.mango);
+function strongEval(s) {
+  let v = evaluate(s);
+  s.b.forEach((p, i) => {
+    if (p?.type !== 'p') return;
+    const adv = p.color === 'w' ? 6 - Math.floor(i / 10) : Math.floor(i / 10) - 1;
+    v += (p.color === s.turn ? 1 : -1) * adv * adv * 3;
+  });
+  return v;
+}
+function quiet(s, a, b, end, left) {
+  const moves = tagged(s);
+  if (takesKing(moves)) return 50000;
+  const stand = strongEval(s);
+  if (stand >= b || !left) return stand;
+  a = Math.max(a, stand);
+  if (Date.now() > end) throw TIME_UP;
+  for (const m of order2(moves.filter(m => m.captured))) {
+    a = Math.max(a, -quiet(next(s, m), -b, -a, end, left - 1));
+    if (a >= b) break;
+  }
+  return a;
+}
+function deep(s, d, a, b, end) {
+  if (d <= 0) return quiet(s, a, b, end, 6);
+  const moves = tagged(s);
+  if (takesKing(moves)) return 50000 + d;
+  if (Date.now() > end) throw TIME_UP;
+  for (const m of order2(moves)) {
+    a = Math.max(a, -deep(next(s, m), d - 1, -b, -a, end));
+    if (a >= b) break;
+  }
+  return a;
+}
+// Trả về tối đa 2 nước tốt nhất; seen = các thế đã gặp, để không đi lặp
+function best(s, ms, seen = new Set()) {
+  let root = order2(legal(s).map(m => (m.p = s.b[m.from].type, m))).map(m => ({ m, v: 0 }));
+  const end = Date.now() + ms;
+  try {
+    for (let d = 1; d <= 12 && root.length > 1; d++) {
+      const done = [];
+      let first = -Infinity, second = -Infinity;
+      for (const { m } of root) {
+        const n = next(s, m);
+        let v = !legal(n).length ? (inCheck(n, n.turn) ? 100000 - d : 0) : -deep(n, d - 1, -Infinity, -second, d === 1 ? Infinity : end);
+        if (seen.has(JSON.stringify([n.b, n.turn]))) v -= 120;
+        done.push({ m, v });
+        if (v > first) { second = first; first = v; } else if (v > second) second = v;
+      }
+      root = done.sort((x, y) => y.v - x.v);
+      if (root[0].v > 90000 || Date.now() > end) break;
+    }
+  } catch (e) { if (e !== TIME_UP) throw e; }
+  return root.slice(0, 2).map(({ m }) => ({ from: sq(m.from), to: sq(m.to), promotion: m.promotion }));
+}
+if (typeof module !== 'undefined') module.exports = Object.assign(MangoChess, { best, ranked, inCheck });
 
 </script>
 <script>
@@ -627,11 +687,7 @@ let sel = null, pre = null, drag = null, received = 0, token = 0, worker = null;
 function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account','profile','friends','view']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
 const CASTLE = c => {
   const fill = c === 'w' ? '#fff' : '#565b63', line = c === 'w' ? '#000' : '#f4f4f4';
-  return `<svg viewBox="0 0 40 40"><g fill="${fill}" stroke="#000" stroke-width="1.6" stroke-linejoin="round">
-    <path d="M5 36h30v-4H5zM7 32V18h8v14zM25 32V18h8v14zM13 32V14h14v18z"/>
-    <path d="M6 18v-6h3v2h1.5v-2h3v2H15v-2h1v6zM24 18v-6h1v2h1.5v-2h3v2H31v-2h3v6zM12 14V7h3.5v2.5h3V7h3v2.5h3V7H28v7z"/></g>
-    <path d="M7 32h26M7 18h8M25 18h8M13 14h14" fill="none" stroke="${line}" stroke-width="1"/>
-    <path d="M17 32v-6a3 3 0 0 1 6 0v6zM19 17h2v4h-2z" fill="${line}"/></svg>`;
+  return `<svg viewBox="0 0 40 40"><path d="M8 36v-5h4V17H9V7h5v4h4V7h4v4h4V7h5v10h-3v14h4v5z" fill="${fill}" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 17h16M12 31h16" stroke="${line}" stroke-width="1.4"/><path d="M17 31v-5a3 3 0 0 1 6 0v5z" fill="${line}"/></svg>`;
 };
 const piece = p => p.type !== 'h' ? `<svg viewBox="0 0 40 40"><use href="#${p.color}${p.type}"/></svg>` : CASTLE(p.color);
 const over = () => !!view || mode === 'bot' ? game.isGameOver() : mode !== 'online' || !!state.result || !state.ready;
@@ -703,6 +759,10 @@ function badge(elo, size = 24) {
 }
 let account = null;
 const myElo = () => account?.elo || 1;
+function stakes(opp) {
+  const e = 1 / (1 + 10 ** ((opp - myElo()) / 200));
+  return `Thắng +${Math.max(2, Math.round(40 * (1 - e)))} · Thua −${Math.min(myElo() - 1, Math.max(2, Math.round(40 * e)))}`;
+}
 const session = () => { try { return localStorage.getItem('ohio-session'); } catch { return null; } };
 const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook'].filter(Boolean).join(' + ') || 'Cờ thường';
 function showRank() {
@@ -862,18 +922,31 @@ function adminTick() {
   svg.setAttribute('hidden', '');
   const help = $('aArrow').checked, auto = $('aAuto').checked;
   if (!account?.admin || (!help && !auto) || !mode || view || $('game').hidden || !myTurn()) return;
-  adminTimer = setTimeout(() => {
-    if (!mode || !myTurn()) return;
-    if (mode === 'online' && state.assisted !== me) return socket.emit('assist');
-    const list = ranked(game.s, 2, 500).slice(0, 2).map(x => ({ from: sq(x.m.from), to: sq(x.m.to), promotion: x.m.promotion }));
-    if (!list.length) return;
-    if (auto) return play(list[0].from, list[0].to, list[0].promotion);
-    const r = $('board').getBoundingClientRect();
-    svg.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
-    svg.innerHTML = list.map((m, i) => arrow(m.from, m.to, i ? '#3a9bdc88' : '#2ecc71dd')).reverse().join('');
-    svg.removeAttribute('hidden');
-  }, auto ? +$('aDelay').value : 80);
+  const fen = game.fen();
+  if (hints.fen === fen) return useHints(auto);
+  const id = ++hintId, ms = +$('aThink').value * 1000;
+  const seen = game.log.map(x => JSON.stringify([x.prev.b, x.prev.turn]));
+  const got = list => { if (id !== hintId) return; hints = { fen, list }; if (mode && !view && myTurn() && game.fen() === fen) useHints($('aAuto').checked); };
+  if (mode === 'online' && state.assisted !== me) return socket.emit('assist');
+  if (brain) { brain.onmessage = e => { if (e.data.id === id) got(e.data.list); }; brain.postMessage({ id, fen, ms, seen }); }
+  else adminTimer = setTimeout(() => got(best(JSON.parse(fen), ms, new Set(seen))), 30);
 }
+function useHints(auto) {
+  const [first] = hints.list, fen = hints.fen;
+  if (!first) return;
+  if (auto) { adminTimer = setTimeout(() => { if (mode && myTurn() && game.fen() === fen) play(first.from, first.to, first.promotion); }, +$('aDelay').value); return; }
+  if (!$('aArrow').checked) return;
+  const svg = $('arrows'), r = $('board').getBoundingClientRect();
+  svg.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
+  svg.innerHTML = hints.list.map((m, i) => arrow(m.from, m.to, i ? '#3a9bdc88' : '#2ecc71dd')).reverse().join('');
+  svg.removeAttribute('hidden');
+}
+let hints = {}, hintId = 0, brain = null;
+try {
+  const code = $('engine').textContent + ';onmessage=e=>{const d=e.data;postMessage({id:d.id,list:best(JSON.parse(d.fen),d.ms,new Set(d.seen))})}';
+  brain = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  brain.onerror = () => { brain = null; };
+} catch {}
 // Kéo để di chuyển; bấm (không kéo) vào ngựa để bật tắt bảng
 function movable(el, handle, onTap) {
   handle.onpointerdown = e => {
@@ -1037,7 +1110,7 @@ function connect(then) {
       $('roomList').innerHTML = list.length ? '' : '<p>Chưa có phòng nào.</p>';
       for (const r of list) {
         const b = document.createElement('button');
-        b.innerHTML = `${r.name} · ${badge(r.elo, 20)}${r.elo} Elo<br><small>${modeText(r.opt)} · ${r.minutes} phút</small>` + (r.busy ? ' · đang có người xin vào' : '');
+        b.innerHTML = `${r.name} · ${badge(r.elo, 20)}${r.elo} Elo<br><small>${modeText(r.opt)} · ${r.minutes} phút · ${stakes(r.elo)}</small>` + (r.busy ? ' · đang có người xin vào' : '');
         b.disabled = r.busy;
         b.onclick = () => socket.emit('join', { code: r.code, elo: myElo() });
         $('roomList').appendChild(b);
@@ -1047,7 +1120,7 @@ function connect(then) {
     socket.on('approved', d => { room = d; socket.emit('join', { code: d.code, token: d.token, elo: myElo() }); });
     socket.on('request', r => {
       $('ask').hidden = !r;
-      if (r) $('askText').innerHTML = `${badge(r.elo, 40)} ${r.name} (${r.elo} Elo) xin vào phòng.`;
+      if (r) $('askText').innerHTML = `${badge(r.elo, 40)} ${r.name} (${r.elo} Elo) xin vào phòng.<br><small>${stakes(r.elo)}</small>`;
     });
     socket.on('auth', a => {
       account = a;
@@ -1270,6 +1343,7 @@ movable($('horse'), $('horse'), async () => {
   $('adminMsg').textContent = r.error || (r.persistent ? 'Tài khoản: đã lưu bền ✔' : '⚠ Tài khoản đang lưu tạm, sẽ mất khi update');
 });
 movable($('adminBox'), $('adminHead'));
+$('aThink').onchange = () => { hints = {}; if (mode) render(); };
 $('aDelay').oninput = () => { $('aDelayText').textContent = (+$('aDelay').value / 1000).toLocaleString('vi-VN') + ' giây'; if (mode) render(); };
 $('aArrow').onchange = $('aAuto').onchange = () => { if (mode) render(); };
 $('setElo').onclick = async () => {

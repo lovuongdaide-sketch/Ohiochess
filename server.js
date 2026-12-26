@@ -52,8 +52,11 @@ function rate(room, winner) {
   // Khách và tự đấu với chính mình không tính elo
   if (room.assisted || !w?.user || !b?.user || w.user === b.user || room.chess.history().length < 2) return;
   w.elo = accounts.get(w.user).elo; b.elo = accounts.get(b.user).elo;
-  const expected = 1 / (1 + 10 ** ((b.elo - w.elo) / 400));
-  const delta = Math.round(40 * ((winner === null ? 0.5 : winner === 'w' ? 1 : 0) - expected));
+  const expected = 1 / (1 + 10 ** ((b.elo - w.elo) / 200));
+  let delta = Math.round(40 * ((winner === null ? 0.5 : winner === 'w' ? 1 : 0) - expected));
+  // Thắng ván nào cũng được ít nhất 2 elo
+  if (winner === 'w') delta = Math.max(2, delta);
+  if (winner === 'b') delta = Math.min(-2, delta);
   const nw = clampElo(w.elo + delta), nb = clampElo(b.elo - delta);
   room.change = { w: nw - w.elo, b: nb - b.elo };
   w.elo = nw; b.elo = nb;

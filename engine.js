@@ -104,7 +104,7 @@ function next(s, m) {
   // Vua hoặc tòa thành đã đi, hay vua từng bị chiếu, thì mất quyền Hyper
   const done = () => {
     for (const [c, squares] of [['w', [75, 70, 79]], ['b', [5, 0, 9]]])
-      if ((!m.mango && squares.includes(m.from)) || inCheck(n, c)) n.hyper = n.hyper.replace(c, '');
+      if (n.hyper.includes(c) && ((!m.mango && squares.includes(m.from)) || inCheck(n, c))) n.hyper = n.hyper.replace(c, '');
     return n;
   };
   if (m.mango) { if (!m.laser) b[m.from] = { ...p, x: false }; b[m.to] = shielded ? { ...t, x: false } : null; return done(); }
@@ -195,4 +195,63 @@ function think(g, elo) {
   const { m } = list[0];
   return { from: sq(m.from), to: sq(m.to), promotion: m.promotion };
 }
-if (typeof module !== 'undefined') module.exports = MangoChess;
+/* Bộ não của admin: tìm sâu dần, tính hết chuỗi ăn quân */
+const TIME_UP = {};
+const order2 = list => list.sort((x, y) => (gain(y) && gain(y) * 10 - VAL[y.p]) - (gain(x) && gain(x) * 10 - VAL[x.p]));
+const tagged = s => pseudo(s).map(m => (m.p = s.b[m.from].type, m));
+const takesKing = moves => moves.some(m => m.captured === 'k' && !m.mango);
+function strongEval(s) {
+  let v = evaluate(s);
+  s.b.forEach((p, i) => {
+    if (p?.type !== 'p') return;
+    const adv = p.color === 'w' ? 6 - Math.floor(i / 10) : Math.floor(i / 10) - 1;
+    v += (p.color === s.turn ? 1 : -1) * adv * adv * 3;
+  });
+  return v;
+}
+function quiet(s, a, b, end, left) {
+  const moves = tagged(s);
+  if (takesKing(moves)) return 50000;
+  const stand = strongEval(s);
+  if (stand >= b || !left) return stand;
+  a = Math.max(a, stand);
+  if (Date.now() > end) throw TIME_UP;
+  for (const m of order2(moves.filter(m => m.captured))) {
+    a = Math.max(a, -quiet(next(s, m), -b, -a, end, left - 1));
+    if (a >= b) break;
+  }
+  return a;
+}
+function deep(s, d, a, b, end) {
+  if (d <= 0) return quiet(s, a, b, end, 6);
+  const moves = tagged(s);
+  if (takesKing(moves)) return 50000 + d;
+  if (Date.now() > end) throw TIME_UP;
+  for (const m of order2(moves)) {
+    a = Math.max(a, -deep(next(s, m), d - 1, -b, -a, end));
+    if (a >= b) break;
+  }
+  return a;
+}
+// Trả về tối đa 2 nước tốt nhất; seen = các thế đã gặp, để không đi lặp
+function best(s, ms, seen = new Set()) {
+  let root = order2(legal(s).map(m => (m.p = s.b[m.from].type, m))).map(m => ({ m, v: 0 }));
+  const end = Date.now() + ms;
+  try {
+    for (let d = 1; d <= 12 && root.length > 1; d++) {
+      const done = [];
+      let first = -Infinity, second = -Infinity;
+      for (const { m } of root) {
+        const n = next(s, m);
+        let v = !legal(n).length ? (inCheck(n, n.turn) ? 100000 - d : 0) : -deep(n, d - 1, -Infinity, -second, d === 1 ? Infinity : end);
+        if (seen.has(JSON.stringify([n.b, n.turn]))) v -= 120;
+        done.push({ m, v });
+        if (v > first) { second = first; first = v; } else if (v > second) second = v;
+      }
+      root = done.sort((x, y) => y.v - x.v);
+      if (root[0].v > 90000 || Date.now() > end) break;
+    }
+  } catch (e) { if (e !== TIME_UP) throw e; }
+  return root.slice(0, 2).map(({ m }) => ({ from: sq(m.from), to: sq(m.to), promotion: m.promotion }));
+}
+if (typeof module !== 'undefined') module.exports = Object.assign(MangoChess, { best, ranked, inCheck });
