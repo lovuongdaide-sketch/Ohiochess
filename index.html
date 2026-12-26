@@ -798,7 +798,7 @@ let adminTimer = null;
 function showAdmin() {
   const on = !!account?.admin;
   $('horse').hidden = !on;
-  if (!on) { $('adminBox').hidden = $('arrows').hidden = true; $('aArrow').checked = $('aAuto').checked = false; }
+  if (!on) { $('adminBox').hidden = true; $('arrows').setAttribute('hidden', ''); $('aArrow').checked = $('aAuto').checked = false; }
 }
 function arrow(from, to, color) {
   const r = $('board').getBoundingClientRect();
@@ -810,7 +810,7 @@ function arrow(from, to, color) {
 function adminTick() {
   clearTimeout(adminTimer);
   const svg = $('arrows');
-  svg.hidden = true;
+  svg.setAttribute('hidden', '');
   const help = $('aArrow').checked, auto = $('aAuto').checked;
   if (!account?.admin || (!help && !auto) || !mode || view || $('game').hidden || !myTurn()) return;
   adminTimer = setTimeout(() => {
@@ -822,7 +822,7 @@ function adminTick() {
     const r = $('board').getBoundingClientRect();
     svg.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
     svg.innerHTML = list.map((m, i) => arrow(m.from, m.to, i ? '#3a9bdc88' : '#2ecc71dd')).reverse().join('');
-    svg.hidden = false;
+    svg.removeAttribute('hidden');
   }, 80);
 }
 // Kéo để di chuyển; bấm (không kéo) vào ngựa để bật tắt bảng
