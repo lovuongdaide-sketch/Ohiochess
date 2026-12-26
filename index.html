@@ -1014,10 +1014,10 @@ demo('demoBoard', 10, 2, ['h','r','n','b','q','k','b','n','r','h'].flatMap((t, c
 
 // Bật/tắt cơ chế khi đấu bot; tắt cả hai là cờ vua thường
 const rules = { mango: true, rook: true }, roomRules = { mango: true, rook: true };
-for (const [id, rules, key, art, name] of [['rMango', null], ['rRook', null], ['cMango', roomRules], ['cRook', roomRules]].map(([id, o]) =>
-  [id, o || rules, id.endsWith('Mango') ? 'mango' : 'rook', id.endsWith('Mango') ? MANGO : CASTLE('w'), id.endsWith('Mango') ? 'Tốt Mango' : 'Hyper Rook + bàn 10×8'])) {
-  const paint = () => { $(id).classList.toggle('on', rules[key]); $(id).setAttribute('aria-pressed', rules[key]); $(id).innerHTML = `${art}<b>${name}</b><br>${rules[key] ? 'Đang bật' : 'Đang tắt'}`; };
-  $(id).onclick = () => { rules[key] = !rules[key]; paint(); };
+for (const [id, set, key] of [['rMango', rules, 'mango'], ['rRook', rules, 'rook'], ['cMango', roomRules, 'mango'], ['cRook', roomRules, 'rook']]) {
+  const art = key === 'mango' ? MANGO : CASTLE('w'), name = key === 'mango' ? 'Tốt Mango' : 'Hyper Rook + bàn 10×8';
+  const paint = () => { $(id).classList.toggle('on', set[key]); $(id).setAttribute('aria-pressed', set[key]); $(id).innerHTML = `${art}<b>${name}</b><br>${set[key] ? 'Đang bật' : 'Đang tắt'}`; };
+  $(id).onclick = () => { set[key] = !set[key]; paint(); };
   paint();
 }
 
