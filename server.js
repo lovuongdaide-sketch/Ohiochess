@@ -63,6 +63,10 @@ function rate(room, winner) {
 function finish(room, result) {
   if (room.result) return;
   rate(room, result.winner);
+  if (room.chess.history().length >= 2) for (const c of ['w', 'b']) {
+    const p = room.players[c];
+    if (p?.user) accounts.record(p.user, { opp: room.players[other(c)]?.name || 'Khách', res: result.winner === null ? 'd' : result.winner === c ? 'w' : 'l', delta: room.change?.[c] || 0, at: Date.now() });
+  }
   room.time = timeNow(room);
   room.since = null;
   room.result = result;
@@ -131,12 +135,19 @@ io.on('connection', socket => {
     try {
       if (!me) throw new Error('Bạn cần đăng nhập');
       const key = String(req?.key || '');
-      const view = () => ({ ...online(accounts.card(key)), relation: accounts.relation(me, key) });
+      const view = () => ({ ...online(accounts.detail(key)), relation: key === me ? 'self' : accounts.relation(me, key) });
       const social = () => { const s = accounts.social(me); return { friends: s.friends.map(online), requests: s.requests }; };
-      if (req.type === 'edit') { accounts.edit(me, String(req.name || ''), String(req.bio || '')); done({ me: accounts.card(me) }); }
+      if (req.type === 'edit') { accounts.edit(me, String(req.name || ''), String(req.bio || ''), req.avatar); done({ me: accounts.card(me) }); }
       else if (req.type === 'search') done({ results: accounts.search(String(req.q || '').slice(0, 20), me).map(online) });
       else if (req.type === 'view' && accounts.get(key)) done(view());
       else if (req.type === 'social') done(social());
+      else if (req.type === 'challenge') {
+        const room = rooms.get(code);
+        if (!room || !accounts.get(key) || accounts.relation(me, key) !== 'friend') throw new Error('Chỉ thách đấu được bạn bè');
+        room.invited = key;
+        io.to('user:' + key).emit('challenge', { code, name: who().name, minutes: room.ms / 60000 });
+        done({});
+      }
       else if (req.type === 'friend') {
         accounts.friend(me, key, req.action);
         io.to('user:' + key).emit('social');
@@ -205,6 +216,8 @@ io.on('connection', socket => {
     if (!free) return socket.emit('problem', 'Phòng đã đủ hai người.');
     const host = room.players.w || room.players.b;
     if (!host.id) return socket.emit('problem', 'Chủ phòng đang không kết nối.');
+    // Người được thách đấu vào thẳng, chủ phòng đã đồng ý từ lúc mời
+    if (room.invited && room.invited === socket.data.user) return enter(c, free, crypto.randomUUID(), who());
     if (room.pending && room.pending.id !== socket.id) return socket.emit('problem', 'Đang có người khác xin vào phòng này.');
     cancel();
     asking = c;
@@ -276,6 +289,7 @@ io.on('connection', socket => {
 
   socket.on('disconnect', () => {
     cancel();
+    if (socket.data.user) accounts.seen(socket.data.user);
     const room = rooms.get(code);
     if (!room) return;
     const p = room.players[color];

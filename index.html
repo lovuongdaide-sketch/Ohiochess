@@ -84,6 +84,24 @@ aside{width:100%;margin:auto}
 #roomList{display:grid;gap:8px;width:100%;max-height:40vh;overflow:auto}
 .ranks{display:grid;gap:8px;width:100%}.ranks>div{display:flex;align-items:center;gap:14px;background:#0003;border-radius:10px;padding:6px 14px;text-align:left}.ranks>div.on{outline:3px solid var(--gold)}
 .opts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}#account input{text-transform:none;width:100%}
+body{background:radial-gradient(1200px 700px at 20% -10%,#2d4a63,#121a24 60%,#0c1118);min-height:100vh}
+#panel{background:linear-gradient(160deg,#1e2a38e6,#141c27e6);border-right:1px solid #ffffff14}
+button{background:linear-gradient(#33475a,#283949);box-shadow:0 3px 0 #0006,inset 0 1px 0 #fff1;transition:transform .1s,filter .15s}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #0006}
+button.main,.big{background:linear-gradient(#ffd36b,#e7a62f);box-shadow:0 4px 0 #8a5a0c,inset 0 1px 0 #fff8}
+.big{border-radius:16px;font-size:1.3rem;padding:18px}
+input,select,textarea{border:1px solid #ffffff22;background:#0f1721}
+h1{background:linear-gradient(#ffe7a3,#e59a1f);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:1px}
+h2{margin:0;font-family:Georgia,serif}
+#myRank,.card,.stats>div,#gameList>div{background:#ffffff0d;border:1px solid #ffffff1a;border-radius:14px}
+.card{background:#1d2a38;box-shadow:0 20px 60px #000a}
+.people button{display:flex;align-items:center;gap:8px;text-align:left}
+.ava{display:inline-flex;width:34px;height:34px;border-radius:10px;padding:2px;flex:none;vertical-align:middle}.ava svg{width:100%;height:100%}
+.ava.xl{width:84px;height:84px;border-radius:20px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.stats>div{padding:8px}.stats b{display:block;font-size:1.3rem}
+#gameList{display:grid;gap:6px;max-height:26vh;overflow:auto;margin-bottom:10px}#gameList>div{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;font-size:14px}
+#avatars{display:flex;gap:6px;justify-content:center}#avatars button{padding:3px;border:3px solid #0000}#avatars button.on{border-color:var(--gold)}
+.sq.sb::before{background:radial-gradient(circle,#fff 25%,#c9ced8 40%,#000d 56%,transparent 72%)}.sq.sb svg{filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000)}
 </style>
 </head>
 <body>
@@ -296,6 +314,7 @@ aside{width:100%;margin:auto}
 
 <section id="profile" class="screen" hidden>
   <h2>Hồ sơ của bạn</h2>
+  <div id="avatars"></div>
   <label for="pName">Tên hiển thị</label><input id="pName" maxlength="20">
   <small id="pId"></small>
   <label for="pBio">Tiểu sử</label><textarea id="pBio" rows="4" maxlength="200"></textarea>
@@ -313,6 +332,8 @@ aside{width:100%;margin:auto}
 
 <section id="view" class="screen" hidden>
   <div id="vHead"></div><p id="vBio"></p>
+  <div class="stats" id="vStats"></div><b>Ván gần đây</b><div id="gameList"></div>
+  <button class="main" id="vEdit">Sửa hồ sơ</button><button class="main" id="vDuel">⚔ Thách đấu</button>
   <button class="main" id="vAction"></button><button id="vRemove">Xóa / từ chối</button><button id="vBack">Quay lại</button>
 </section>
 
@@ -369,6 +390,8 @@ aside{width:100%;margin:auto}
   <label>Phút mỗi bên <select id="oTime"><option>1</option><option>3</option><option>5</option><option selected>10</option><option>15</option><option>30</option></select></label>
   <button class="main" id="create">Tạo phòng</button><button id="makeClose">Hủy</button>
 </div></div>
+<div id="duel" class="modal" hidden><div class="card"><h3>⚔ Lời thách đấu</h3><p id="duelText"></p>
+  <button class="main" id="duelYes">Chấp nhận</button><button id="duelNo">Bỏ qua</button></div></div>
 <div id="end" hidden><div class="card" role="dialog" aria-label="Kết quả ván cờ">
   <div id="endKing"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endElo"></p>
   <button class="main" id="endAgain">Chơi lại</button><button id="endClose">Xem bàn cờ</button><button id="endHome">Màn hình chính</button>
@@ -559,8 +582,8 @@ let sel = null, pre = null, drag = null, received = 0, token = 0, worker = null;
 
 function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account','profile','friends','view']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
 const CASTLE = c => {
-  const fill = c === 'w' ? '#fff' : '#000', line = c === 'w' ? '#000' : '#fff';
-  return `<svg viewBox="0 0 40 40"><g fill="${fill}" stroke="#000" stroke-width="1.4" stroke-linejoin="round">
+  const fill = c === 'w' ? '#fff' : '#565b63', line = c === 'w' ? '#000' : '#f4f4f4';
+  return `<svg viewBox="0 0 40 40"><g fill="${fill}" stroke="#000" stroke-width="1.6" stroke-linejoin="round">
     <path d="M5 36h30v-4H5zM7 32V18h8v14zM25 32V18h8v14zM13 32V14h14v18z"/>
     <path d="M6 18v-6h3v2h1.5v-2h3v2H15v-2h1v6zM24 18v-6h1v2h1.5v-2h3v2H31v-2h3v6zM12 14V7h3.5v2.5h3V7h3v2.5h3V7H28v7z"/></g>
     <path d="M7 32h26M7 18h8M25 18h8M13 14h14" fill="none" stroke="${line}" stroke-width="1"/>
@@ -623,13 +646,16 @@ function runPremove() {
 /* Rank và elo của người chơi (chỉ đổi khi đấu online) */
 const RANKS = [[300,'Đồng','#c07a45'],[700,'Bạc','#b9c4cc'],[1000,'Vàng','#f2b90f'],[1400,'Bạch Kim','#5fd0c5'],[1800,'Kim Cương','#58a6ff'],[2400,'Master','#a463f2'],[Infinity,'Grandmaster','#e5383b']];
 const rankOf = elo => RANKS.findIndex(r => elo <= r[0]);
+let badgeNo = 0;
+const star = (x, y, r) => `<path transform="translate(${x} ${y}) scale(${r / 10})" d="M0-10L3-3H10L4 2L6 9L0 5L-6 9L-4 2L-10-3H-3Z" fill="#fff" stroke="#0007" stroke-width="1"/>`;
 function badge(elo, size = 24) {
-  const i = rankOf(elo), [, name, c] = RANKS[i];
-  const emblem = i < 3 ? [20, 14, 26].slice(0, 1).map(() => Array.from({ length: i + 1 }, (_, k) => `<path d="M12 ${27 - i * 3 + k * 6}l8-6l8 6" fill="none" stroke="#fff" stroke-width="3"/>`).join('')).join('')
-    : i < 5 ? `<path d="M20 9l9 10l-9 13l-9-13z" fill="#fff"/>${i === 4 ? '<path d="M11 19h18M20 9v23" stroke="' + c + '" stroke-width="2"/>' : ''}`
-    : i === 5 ? '<path d="M20 9l3 8h9l-7 5l3 9l-8-5l-8 5l3-9l-7-5h9z" fill="#fff"/>'
-    : '<path d="M10 28l-1-15l6 6l5-10l5 10l6-6l-1 15z" fill="#ffd54f"/>';
-  return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 40 40" role="img" aria-label="Rank ${name}"><path d="M20 1l17 6v13c0 10-8 16-17 19C11 36 3 30 3 20V7z" fill="${c}" stroke="#0006" stroke-width="2"/>${emblem}</svg>`;
+  const i = rankOf(elo), [, name, c] = RANKS[i], g = 'rg' + (++badgeNo);
+  const wings = i < 2 ? '' : `<g fill="url(#${g})" stroke="#0008" stroke-width="1">${[0, 1, 2].slice(0, Math.min(3, i - 1)).map(k => `<path d="M16 ${18 + k * 8}L${1 + k * 3} ${9 + k * 9}L${5 + k * 3} ${22 + k * 8}L17 ${30 + k * 5}ZM48 ${18 + k * 8}L${63 - k * 3} ${9 + k * 9}L${59 - k * 3} ${22 + k * 8}L47 ${30 + k * 5}Z"/>`).join('')}</g>`;
+  const core = i < 3 ? [[[32, 31, 10]], [[25, 31, 7], [39, 31, 7]], [[32, 24, 7], [24, 37, 6], [40, 37, 6]]][i].map(a => star(...a)).join('')
+    : `<path d="M32 18L43 29L32 47L21 29Z" fill="#fff"/><path d="M32 18L38 29L32 47L26 29Z" fill="${c}" opacity=".55"/><path d="M21 29H43" stroke="${c}" stroke-width="1.5"/>`;
+  const top = i < 4 ? '' : i < 6 ? star(32, 8, i === 4 ? 6 : 8) : '<path d="M19 14L16 1L25 7L32 0L39 7L48 1L45 14Z" fill="#ffd54f" stroke="#7a4b00" stroke-width="1.5"/>';
+  return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Rank ${name}"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${c}"/><stop offset="1" stop-color="#1a1020"/></linearGradient></defs>${wings}
+    <path d="M32 7L51 16V36Q48 52 32 62Q16 52 13 36V16Z" fill="url(#${g})" stroke="#0009" stroke-width="2"/><path d="M32 13L46 20V35Q43 47 32 55Q21 47 18 35V20Z" fill="${c}" stroke="#fff8" stroke-width="1.5"/>${core}${top}</svg>`;
 }
 let account = null;
 const myElo = () => account?.elo || 1;
@@ -910,6 +936,7 @@ function connect(then) {
       showRank();
       if (a && !$('account').hidden) show('menu');
     });
+    socket.on('challenge', d => { duelCode = d.code; $('duelText').textContent = `${d.name} thách bạn đấu ván ${d.minutes} phút.`; $('duel').hidden = false; });
     socket.on('social', () => { if (!$('friends').hidden) loadFriends(); });
     socket.on('authError', t => $('authError').textContent = t);
     socket.on('connect', () => {
@@ -1046,7 +1073,10 @@ $('makeClose').onclick = () => $('make').hidden = true;
 const ask = data => new Promise(done => socket.timeout(8000).emit('api', data, (err, res) => done(err ? { error: 'Máy chủ không phản hồi' } : res)));
 let viewing = null;
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const who = p => `${badge(p.elo, 28)} <b>${esc(p.name)}</b> <small>@${esc(p.id)}${p.online ? ' · đang online' : ''}</small>`;
+const AVA = ['k', 'q', 'r', 'b', 'n', 'p'], HUES = ['#e9b44c', '#d96b9b', '#6fbf73', '#5aa9e6', '#a78bfa', '#ef6f5e'];
+const avatarPic = (n = 0, cls = '') => `<span class="ava ${cls}" style="background:${HUES[n]}">${piece({ type: AVA[n], color: 'w' })}</span>`;
+const day = t => t ? new Date(t).toLocaleDateString('vi-VN') : '—';
+const who = p => `${avatarPic(p.avatar)}<span><b>${esc(p.name)}</b> ${badge(p.elo, 22)}<br><small>@${esc(p.id)} · ${p.online ? '🟢 online' : 'ngoại tuyến'}</small></span>`;
 function people(id, list, empty) {
   $(id).innerHTML = list.length ? '' : `<small>${empty}</small>`;
   for (const p of list) {
@@ -1065,24 +1095,48 @@ async function loadFriends() {
 function showProfile(p) {
   if (p.error) return;
   viewing = p;
-  $('vHead').innerHTML = `${badge(p.elo, 72)}<h2>${esc(p.name)}</h2><small>@${esc(p.id)}</small><p>${RANKS[rankOf(p.elo)][1]} · ${p.elo} Elo · ${p.online ? 'đang online' : 'ngoại tuyến'}</p>`;
+  const self = p.relation === 'self', total = p.stats.w + p.stats.l + p.stats.d;
+  $('vHead').innerHTML = `${avatarPic(p.avatar, 'xl')} ${badge(p.elo, 84)}<h2>${esc(p.name)}</h2><small>@${esc(p.id)}</small><p>${RANKS[rankOf(p.elo)][1]} · ${p.elo} Elo<br><small>${p.online ? '🟢 đang online' : 'Online lần cuối: ' + day(p.seen)} · Tham gia: ${day(p.joined)} · ${p.friendCount} bạn</small></p>`;
   $('vBio').textContent = p.bio || 'Chưa có tiểu sử.';
-  $('vAction').textContent = { none: 'Kết bạn', sent: 'Đã gửi lời mời', incoming: 'Chấp nhận kết bạn', friend: 'Đã là bạn bè' }[p.relation];
+  $('vStats').innerHTML = [['Ván', total], ['Thắng', p.stats.w], ['Thua', p.stats.l], ['Hòa', p.stats.d], ['Tỉ lệ thắng', total ? Math.round(p.stats.w / total * 100) + '%' : '—'], ['Elo cao nhất', p.peak]].map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('');
+  $('gameList').innerHTML = p.games.length ? p.games.map(g => `<div><span>${{ w: '✅ Thắng', l: '❌ Thua', d: '➖ Hòa' }[g.res]} · ${esc(g.opp)}</span><span>${g.delta >= 0 ? '+' : ''}${g.delta} · ${day(g.at)}</span></div>`).join('') : '<small>Chưa có ván nào.</small>';
+  $('vAction').textContent = { none: 'Kết bạn', sent: 'Đã gửi lời mời', incoming: 'Chấp nhận kết bạn', friend: 'Đã là bạn bè', self: '' }[p.relation];
   $('vAction').disabled = p.relation === 'sent' || p.relation === 'friend';
-  $('vRemove').hidden = p.relation === 'none';
+  $('vAction').hidden = self;
+  $('vRemove').textContent = { sent: 'Hủy lời mời', incoming: 'Từ chối', friend: 'Xóa bạn' }[p.relation] || '';
+  $('vRemove').hidden = self || p.relation === 'none';
+  $('vEdit').hidden = !self;
+  $('vDuel').hidden = !(p.relation === 'friend' && p.online);
   show('view');
 }
 const openProfile = async key => showProfile(await ask({ type: 'view', key }));
 const act = async action => showProfile(await ask({ type: 'friend', key: viewing.key, action }));
 $('vAction').onclick = () => act(viewing.relation === 'incoming' ? 'accept' : 'add');
 $('vRemove').onclick = () => act('remove');
-$('vBack').onclick = () => { show('friends'); loadFriends(); };
+$('vBack').onclick = () => { if (viewing.relation === 'self') show('menu'); else { show('friends'); loadFriends(); } };
+$('vDuel').onclick = () => {
+  const key = viewing.key;
+  socket.once('joined', async () => { const r = await ask({ type: 'challenge', key }); $('status').textContent = r.error || 'Đã gửi lời thách đấu, đang chờ…'; });
+  socket.emit('create', { ...roomRules, minutes: +$('oTime').value });
+};
+let duelCode = null;
+$('duelYes').onclick = () => {
+  $('duel').hidden = true;
+  if (mode) $('leave').click();
+  const join = () => socket.emit('join', { code: duelCode });
+  setTimeout(join, 500);
+};
+$('duelNo').onclick = () => $('duel').hidden = true;
+let picked = 0;
+const paintAvatars = () => [...$('avatars').children].forEach((b, i) => b.classList.toggle('on', i === picked));
+AVA.forEach((_, i) => { const b = document.createElement('button'); b.innerHTML = avatarPic(i); b.setAttribute('aria-label', 'Ảnh đại diện ' + (i + 1)); b.onclick = () => { picked = i; paintAvatars(); }; $('avatars').appendChild(b); });
+$('vEdit').onclick = () => { picked = account.avatar || 0; paintAvatars(); $('pName').value = account.name; $('pBio').value = account.bio; $('pId').textContent = `Mã định danh: @${account.id} (không đổi được)`; $('pMsg').textContent = ''; show('profile'); };
 $('goFriends').onclick = () => { $('results').innerHTML = ''; show('friends'); loadFriends(); };
 $('findBtn').onclick = async () => { const r = await ask({ type: 'search', q: $('find').value }); people('results', r.results || [], r.error || 'Không tìm thấy ai.'); };
 $('find').onkeydown = e => { if (e.key === 'Enter') $('findBtn').click(); };
-$('goProfile').onclick = () => { $('pName').value = account.name; $('pBio').value = account.bio; $('pId').textContent = `Mã định danh: @${account.id} (không đổi được)`; $('pMsg').textContent = ''; show('profile'); };
+$('goProfile').onclick = () => openProfile(account.key);
 $('saveProfile').onclick = async () => {
-  const r = await ask({ type: 'edit', name: $('pName').value, bio: $('pBio').value });
+  const r = await ask({ type: 'edit', name: $('pName').value, bio: $('pBio').value, avatar: picked });
   if (r.me) { Object.assign(account, r.me); showRank(); }
   $('pMsg').textContent = r.error || 'Đã lưu.';
 };
