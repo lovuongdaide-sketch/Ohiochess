@@ -30,14 +30,14 @@ function session(key) {
   const u = users.get(key), token = key + '.' + crypto.randomBytes(24).toString('hex');
   u.sessions = [...u.sessions.slice(-4), sha(token)];
   save();
-  return { key, name: u.name, elo: u.elo, session: token };
+  return { ...card(key), session: token };
 }
 async function register(name, pass) {
   if (!/^\w{3,16}$/.test(name)) throw new Error('Tên gồm 3–16 chữ không dấu, số hoặc _');
   if (pass.length < 6 || pass.length > 72) throw new Error('Mật khẩu từ 6 đến 72 ký tự');
   const key = name.toLowerCase(), salt = crypto.randomBytes(16).toString('hex');
   const h = await hash(pass, salt);
-  if (users.has(key)) throw new Error('Tên này đã có người dùng');
+  if (users.has(key) || taken(key)) throw new Error('Tên này đã có người dùng');
   users.set(key, { name, salt, hash: h, elo: 1, sessions: [] });
   return session(key);
 }
@@ -48,7 +48,7 @@ async function login(name, pass) {
 }
 function resume(token) {
   const key = String(token).split('.')[0], u = users.get(key);
-  return u?.sessions.includes(sha(String(token))) ? { key, name: u.name, elo: u.elo, session: token } : null;
+  return u?.sessions.includes(sha(String(token))) ? { ...card(key), session: token } : null;
 }
 function logout(token) {
   const a = resume(token);
@@ -59,4 +59,40 @@ function logout(token) {
 }
 function setElo(key, elo) { const u = users.get(key); if (u) { u.elo = elo; save(); } }
 const get = key => users.get(key);
-module.exports = { load, register, login, resume, logout, setElo, get };
+
+// name = tên hiển thị (đổi được), id = tên đăng nhập gốc (mã định danh, không đổi)
+function card(key) {
+  const u = users.get(key);
+  return { key, id: u.name, name: u.display || u.name, elo: u.elo, bio: u.bio || '' };
+}
+const low = t => t.normalize('NFC').toLowerCase();
+const taken = (name, me) => [...users].some(([k, u]) => k !== me && (k === low(name) || low(u.display || '') === low(name)));
+function edit(key, display, bio) {
+  display = display.normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!/^[\p{L}\p{N} _.-]{2,20}$/u.test(display)) throw new Error('Tên hiển thị gồm 2–20 chữ, số, khoảng trắng, _ . -');
+  if (taken(display, key)) throw new Error('Tên này đã có người dùng');
+  Object.assign(users.get(key), { display, bio: bio.trim().slice(0, 200) });
+  save();
+}
+function search(q, me) {
+  q = low(q.trim().replace(/^@/, ''));
+  return q ? [...users].filter(([k, u]) => k !== me && (k.includes(q) || low(u.display || '').includes(q))).slice(0, 10).map(([k]) => card(k)) : [];
+}
+const without = (list = [], k) => list.filter(x => x !== k);
+function relation(me, other) {
+  const u = users.get(me);
+  return u.friends?.includes(other) ? 'friend' : u.requests?.includes(other) ? 'incoming' : users.get(other).requests?.includes(me) ? 'sent' : 'none';
+}
+function friend(me, other, action) {
+  const a = users.get(me), b = users.get(other);
+  if (!b || me === other) throw new Error('Không tìm thấy người chơi');
+  const link = () => { a.friends = [...without(a.friends, other), other]; b.friends = [...without(b.friends, me), me]; };
+  const clear = () => { a.requests = without(a.requests, other); b.requests = without(b.requests, me); };
+  const now = relation(me, other);
+  if (action === 'add' && now === 'none') b.requests = [...(b.requests || []), me].slice(-50);
+  else if ((action === 'accept' || action === 'add') && now === 'incoming') { link(); clear(); }
+  else if (action === 'remove') { a.friends = without(a.friends, other); b.friends = without(b.friends, me); clear(); }
+  save();
+}
+const social = key => ({ friends: (users.get(key).friends || []).map(card), requests: (users.get(key).requests || []).map(card) });
+module.exports = { card, edit, search, relation, friend, social, load, register, login, resume, logout, setElo, get };

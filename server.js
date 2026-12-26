@@ -100,23 +100,50 @@ io.on('connection', socket => {
   // Thông tin người chơi lấy từ tài khoản trên máy chủ, không tin dữ liệu từ trình duyệt
   const who = () => {
     const u = socket.data.user && accounts.get(socket.data.user);
-    return u ? { user: socket.data.user, name: u.name, elo: u.elo } : { user: null, name: 'Khách', elo: 1 };
+    return u ? { user: socket.data.user, name: u.display || u.name, elo: u.elo } : { user: null, name: 'Khách', elo: 1 };
   };
   let tries = 0;
   for (const type of ['register', 'login']) socket.on(type, async data => {
     try {
       if (++tries > 10) throw new Error('Thử quá nhiều lần, hãy tải lại trang sau ít phút');
       const a = await accounts[type](String(data?.name || ''), String(data?.pass || ''));
-      socket.data.user = a.key;
+      signIn(a.key);
       socket.emit('auth', a);
     } catch (e) { socket.emit('authError', e.message); }
   });
   socket.on('resume', token => {
     const a = accounts.resume(token);
-    socket.data.user = a?.key;
+    signIn(a?.key);
     socket.emit('auth', a);
   });
-  socket.on('logout', token => { accounts.logout(token); socket.data.user = null; socket.emit('auth', null); });
+  socket.on('logout', token => { accounts.logout(token); signIn(null); socket.emit('auth', null); });
+
+  function signIn(key) {
+    if (socket.data.user) socket.leave('user:' + socket.data.user);
+    socket.data.user = key || null;
+    if (key) socket.join('user:' + key);
+  }
+  const online = c => ({ ...c, online: io.sockets.adapter.rooms.has('user:' + c.key) });
+  // Hồ sơ và bạn bè: phải đăng nhập
+  socket.on('api', (req, done) => {
+    if (typeof done !== 'function') return;
+    const me = socket.data.user;
+    try {
+      if (!me) throw new Error('Bạn cần đăng nhập');
+      const key = String(req?.key || '');
+      const view = () => ({ ...online(accounts.card(key)), relation: accounts.relation(me, key) });
+      const social = () => { const s = accounts.social(me); return { friends: s.friends.map(online), requests: s.requests }; };
+      if (req.type === 'edit') { accounts.edit(me, String(req.name || ''), String(req.bio || '')); done({ me: accounts.card(me) }); }
+      else if (req.type === 'search') done({ results: accounts.search(String(req.q || '').slice(0, 20), me).map(online) });
+      else if (req.type === 'view' && accounts.get(key)) done(view());
+      else if (req.type === 'social') done(social());
+      else if (req.type === 'friend') {
+        accounts.friend(me, key, req.action);
+        io.to('user:' + key).emit('social');
+        done(view());
+      } else done({ error: 'Không tìm thấy' });
+    } catch (e) { done({ error: e.message }); }
+  });
 
   socket.on('list', () => { socket.join('lobby'); socket.emit('rooms', openRooms()); });
 

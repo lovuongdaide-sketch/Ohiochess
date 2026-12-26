@@ -75,9 +75,12 @@ aside{width:100%;margin:auto}
 .sq.sw::before{background:radial-gradient(#fff 40%,#fffc 55%,transparent 72%)}.sq.sb::before{background:radial-gradient(#000 35%,#000a 55%,transparent 72%)}
 .sq.sw svg{filter:drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff)}.sq.sb svg{filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 6px #000)}
 #board{align-self:center}
-#rules{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
-#rules button{border:3px solid #0000;opacity:.55;font-size:14px}#rules button.on{border-color:var(--gold);opacity:1}
-#rules svg{display:block;width:48px;height:48px;margin:0 auto 4px}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.rules button{border:3px solid #0000;opacity:.55;font-size:14px}.rules button.on{border-color:var(--gold);opacity:1}
+.rules button svg{display:block;width:48px;height:48px;margin:0 auto 4px}
+#make .card{display:grid;width:min(94vw,420px);max-height:94vh;overflow:auto}#make .demo .sq{width:26px;height:26px}
+.people{display:grid;gap:8px;width:100%;max-height:34vh;overflow:auto}textarea{font:inherit;width:100%;border:0;border-radius:8px;padding:9px;background:var(--panel);color:var(--ink)}
+#profile input,#friends input{width:100%}#vBio{white-space:pre-wrap;overflow-wrap:anywhere}
 #roomList{display:grid;gap:8px;width:100%;max-height:40vh;overflow:auto}
 .ranks{display:grid;gap:8px;width:100%}.ranks>div{display:flex;align-items:center;gap:14px;background:#0003;border-radius:10px;padding:6px 14px;text-align:left}.ranks>div.on{outline:3px solid var(--gold)}
 .opts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}#account input{text-transform:none;width:100%}
@@ -274,7 +277,7 @@ aside{width:100%;margin:auto}
 <section id="menu" class="screen">
   <h1>OHIOCHESS!</h1>
   <div id="myRank"></div>
-  <div class="opts"><button id="goRanks">Rank</button><button id="goAccount">Đăng nhập</button><button id="logout" hidden>Đăng xuất</button></div>
+  <div class="opts"><button id="goProfile" hidden>Hồ sơ</button><button id="goFriends" hidden>Bạn bè</button><button id="goRanks">Rank</button><button id="goAccount">Đăng nhập</button><button id="logout" hidden>Đăng xuất</button></div>
   <button class="big" id="goOnline"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18c-3-3-3-15 0-18"/></svg>Online</button>
   <button class="big" id="goBot"><svg class="ic" viewBox="0 0 24 24"><path d="M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01M9 16h6M2 12v3M22 12v3"/></svg>Đấu bot</button>
 </section>
@@ -291,11 +294,33 @@ aside{width:100%;margin:auto}
   <p id="authError" role="alert"></p><button class="back">Quay lại</button>
 </section>
 
+<section id="profile" class="screen" hidden>
+  <h2>Hồ sơ của bạn</h2>
+  <label for="pName">Tên hiển thị</label><input id="pName" maxlength="20">
+  <small id="pId"></small>
+  <label for="pBio">Tiểu sử</label><textarea id="pBio" rows="4" maxlength="200"></textarea>
+  <button class="main" id="saveProfile">Lưu</button><p id="pMsg" role="status"></p><button class="back">Quay lại</button>
+</section>
+
+<section id="friends" class="screen" hidden>
+  <h2>Bạn bè</h2>
+  <input id="find" maxlength="20" placeholder="Tìm theo tên hoặc @mã" aria-label="Tìm bạn"><button class="main" id="findBtn">Tìm bạn</button>
+  <div class="people" id="results"></div>
+  <b>Lời mời kết bạn</b><div class="people" id="requests"></div>
+  <b>Danh sách bạn</b><div class="people" id="friendList"></div>
+  <button class="back">Quay lại</button>
+</section>
+
+<section id="view" class="screen" hidden>
+  <div id="vHead"></div><p id="vBio"></p>
+  <button class="main" id="vAction"></button><button id="vRemove">Xóa / từ chối</button><button id="vBack">Quay lại</button>
+</section>
+
 <section id="botSetup" class="screen" hidden>
   <h2>Chọn đối thủ</h2>
   <div id="bots"></div>
   <input id="eloNum" type="hidden" value="400">
-  <div id="rules"><button id="rMango"></button><button id="rRook"></button></div>
+  <div class="rules"><button id="rMango"></button><button id="rRook"></button></div>
   <label>Bạn cầm <select id="side"><option value="w">Trắng</option><option value="b">Đen</option></select></label>
   <button class="main" id="startBot">Bắt đầu</button>
   <button class="back">Quay lại</button>
@@ -303,12 +328,7 @@ aside{width:100%;margin:auto}
 
 <section id="lobby" class="screen" hidden>
   <h2>Chơi online</h2>
-  <div class="opts">
-    <label><input type="checkbox" id="oMango" checked> Tốt Mango</label>
-    <label><input type="checkbox" id="oRook" checked> Hyper Rook + 10×8</label>
-    <label>Phút mỗi bên <select id="oTime"><option>1</option><option>3</option><option>5</option><option selected>10</option><option>15</option><option>30</option></select></label>
-  </div>
-  <button class="main" id="create">Tạo phòng mới</button>
+  <button class="main" id="openMake">Tạo phòng mới</button>
   <div><input id="code" maxlength="6" placeholder="Mã phòng" aria-label="Mã phòng" size="9"> <button id="join">Vào phòng</button></div>
   <p id="error" role="alert"></p>
   <b>Phòng đang chờ</b>
@@ -340,6 +360,14 @@ aside{width:100%;margin:auto}
 <div id="ask" class="modal" hidden><div class="card" role="dialog" aria-label="Có người xin vào phòng">
   <h3>Có người muốn chơi</h3><p id="askText"></p>
   <button class="main" id="yes">Đồng ý</button><button id="no">Từ chối</button>
+</div></div>
+<div id="make" class="modal" hidden><div class="card" role="dialog" aria-label="Tạo phòng">
+  <h3>Tạo phòng · Chế độ OHIO</h3>
+  <div class="rules"><button id="cMango"></button><button id="cRook"></button></div>
+  <div id="mkMango"></div><small>Tốt ném xoài theo đường chéo, quân đứng trước chặn đường.</small>
+  <div id="mkRook"></div><small>Tòa thành đi như Xe và có 1 lớp khiên.</small>
+  <label>Phút mỗi bên <select id="oTime"><option>1</option><option>3</option><option>5</option><option selected>10</option><option>15</option><option>30</option></select></label>
+  <button class="main" id="create">Tạo phòng</button><button id="makeClose">Hủy</button>
 </div></div>
 <div id="end" hidden><div class="card" role="dialog" aria-label="Kết quả ván cờ">
   <div id="endKing"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endElo"></p>
@@ -529,7 +557,7 @@ const $ = id => document.getElementById(id);
 let mode = null, game = null, me = 'w', state = null, room = null, socket = null;
 let sel = null, pre = null, drag = null, received = 0, token = 0, worker = null;
 
-function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
+function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account','profile','friends','view']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
 const CASTLE = c => {
   const fill = c === 'w' ? '#fff' : '#000', line = c === 'w' ? '#000' : '#fff';
   return `<svg viewBox="0 0 40 40"><g fill="${fill}" stroke="#000" stroke-width="1.4" stroke-linejoin="round">
@@ -610,7 +638,8 @@ const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook'].filter(Boolea
 function showRank() {
   const e = myElo();
   $('myRank').innerHTML = badge(e, 56) + `<div><b>${account ? account.name : 'Khách'}</b><br>${RANKS[rankOf(e)][1]} · ${e} Elo${account ? '' : '<br><small>Đăng nhập để cày elo</small>'}</div>`;
-  $('goAccount').hidden = !!account; $('logout').hidden = !account;
+  $('goAccount').hidden = !!account; $('logout').hidden = $('goProfile').hidden = $('goFriends').hidden = !account;
+  if (account) $('myRank').querySelector('b').insertAdjacentHTML('afterend', `<br><small>@${account.id}</small>`);
 }
 
 /* Dàn bot: tên, elo, màu; hình vẽ bằng SVG */
@@ -881,6 +910,7 @@ function connect(then) {
       showRank();
       if (a && !$('account').hidden) show('menu');
     });
+    socket.on('social', () => { if (!$('friends').hidden) loadFriends(); });
     socket.on('authError', t => $('authError').textContent = t);
     socket.on('connect', () => {
       if (session()) socket.emit('resume', session());
@@ -936,7 +966,8 @@ $('yes').onclick = () => { socket.emit('answer', true); $('ask').hidden = true; 
 $('no').onclick = () => { socket.emit('answer', false); $('ask').hidden = true; };
 document.querySelectorAll('.back').forEach(b => b.onclick = () => { if (socket) socket.emit('cancel'); room = null; show('menu'); });
 $('startBot').onclick = startBot;
-$('create').onclick = () => connect(() => socket.emit('create', { mango: $('oMango').checked, rook: $('oRook').checked, minutes: +$('oTime').value }));
+$('create').onclick = () => connect(() => socket.emit('create', { ...roomRules, minutes: +$('oTime').value }));
+$('create').addEventListener('click', () => $('make').hidden = true);
 $('join').onclick = () => connect(() => socket.emit('join', { code: $('code').value, elo: myElo() }));
 $('resign').onclick = () => socket.emit('resign');
 $('again').onclick = () => mode === 'bot' ? startBot() : socket.emit('rematch');
@@ -982,8 +1013,9 @@ demo('demoMango', 5, 4, [[1,3,W('p') + `<i>${MANGO}</i>`], [3,1,B('n'),'mango'],
 demo('demoBoard', 10, 2, ['h','r','n','b','q','k','b','n','r','h'].flatMap((t, c) => [[c, 1, W(t), c % 9 ? '' : 'shield sw'], [c, 0, W('p'), c % 9 ? '' : 'sel']]));
 
 // Bật/tắt cơ chế khi đấu bot; tắt cả hai là cờ vua thường
-const rules = { mango: true, rook: true };
-for (const [id, key, art, name] of [['rMango', 'mango', MANGO, 'Tốt Mango'], ['rRook', 'rook', CASTLE('w'), 'Hyper Rook + bàn 10×8']]) {
+const rules = { mango: true, rook: true }, roomRules = { mango: true, rook: true };
+for (const [id, rules, key, art, name] of [['rMango', null], ['rRook', null], ['cMango', roomRules], ['cRook', roomRules]].map(([id, o]) =>
+  [id, o || rules, id.endsWith('Mango') ? 'mango' : 'rook', id.endsWith('Mango') ? MANGO : CASTLE('w'), id.endsWith('Mango') ? 'Tốt Mango' : 'Hyper Rook + bàn 10×8'])) {
   const paint = () => { $(id).classList.toggle('on', rules[key]); $(id).setAttribute('aria-pressed', rules[key]); $(id).innerHTML = `${art}<b>${name}</b><br>${rules[key] ? 'Đang bật' : 'Đang tắt'}`; };
   $(id).onclick = () => { rules[key] = !rules[key]; paint(); };
   paint();
@@ -1004,6 +1036,56 @@ for (const type of ['login', 'register']) $(type).onclick = () => {
 };
 $('logout').onclick = () => { if (socket) socket.emit('logout', session()); };
 connect();
+
+demo('mkMango', 5, 3, [[0,2,W('p') + `<i>${MANGO}</i>`], [2,0,B('n'),'mango'], [1,1,'','mango']]);
+demo('mkRook', 5, 3, [[2,1,W('h'),'shield sw'], [2,0,'','can'], [2,2,'','can'], [1,1,'','can'], [3,1,'','can']]);
+$('openMake').onclick = () => $('make').hidden = false;
+$('makeClose').onclick = () => $('make').hidden = true;
+
+/* Hồ sơ và bạn bè */
+const ask = data => new Promise(done => socket.timeout(8000).emit('api', data, (err, res) => done(err ? { error: 'Máy chủ không phản hồi' } : res)));
+let viewing = null;
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const who = p => `${badge(p.elo, 28)} <b>${esc(p.name)}</b> <small>@${esc(p.id)}${p.online ? ' · đang online' : ''}</small>`;
+function people(id, list, empty) {
+  $(id).innerHTML = list.length ? '' : `<small>${empty}</small>`;
+  for (const p of list) {
+    const b = document.createElement('button');
+    b.innerHTML = who(p);
+    b.onclick = () => openProfile(p.key);
+    $(id).appendChild(b);
+  }
+}
+async function loadFriends() {
+  const r = await ask({ type: 'social' });
+  if (r.error) return;
+  people('requests', r.requests, 'Chưa có lời mời.');
+  people('friendList', r.friends, 'Chưa có bạn nào.');
+}
+function showProfile(p) {
+  if (p.error) return;
+  viewing = p;
+  $('vHead').innerHTML = `${badge(p.elo, 72)}<h2>${esc(p.name)}</h2><small>@${esc(p.id)}</small><p>${RANKS[rankOf(p.elo)][1]} · ${p.elo} Elo · ${p.online ? 'đang online' : 'ngoại tuyến'}</p>`;
+  $('vBio').textContent = p.bio || 'Chưa có tiểu sử.';
+  $('vAction').textContent = { none: 'Kết bạn', sent: 'Đã gửi lời mời', incoming: 'Chấp nhận kết bạn', friend: 'Đã là bạn bè' }[p.relation];
+  $('vAction').disabled = p.relation === 'sent' || p.relation === 'friend';
+  $('vRemove').hidden = p.relation === 'none';
+  show('view');
+}
+const openProfile = async key => showProfile(await ask({ type: 'view', key }));
+const act = async action => showProfile(await ask({ type: 'friend', key: viewing.key, action }));
+$('vAction').onclick = () => act(viewing.relation === 'incoming' ? 'accept' : 'add');
+$('vRemove').onclick = () => act('remove');
+$('vBack').onclick = () => { show('friends'); loadFriends(); };
+$('goFriends').onclick = () => { $('results').innerHTML = ''; show('friends'); loadFriends(); };
+$('findBtn').onclick = async () => { const r = await ask({ type: 'search', q: $('find').value }); people('results', r.results || [], r.error || 'Không tìm thấy ai.'); };
+$('find').onkeydown = e => { if (e.key === 'Enter') $('findBtn').click(); };
+$('goProfile').onclick = () => { $('pName').value = account.name; $('pBio').value = account.bio; $('pId').textContent = `Mã định danh: @${account.id} (không đổi được)`; $('pMsg').textContent = ''; show('profile'); };
+$('saveProfile').onclick = async () => {
+  const r = await ask({ type: 'edit', name: $('pName').value, bio: $('pBio').value });
+  if (r.me) { Object.assign(account, r.me); showRank(); }
+  $('pMsg').textContent = r.error || 'Đã lưu.';
+};
 
 // Mở từ liên kết mời
 const invite = new URLSearchParams(location.search).get('room');
