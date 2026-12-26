@@ -102,6 +102,12 @@ h2{margin:0;font-family:Georgia,serif}
 #gameList{display:grid;gap:6px;max-height:26vh;overflow:auto;margin-bottom:10px}#gameList>div{display:flex;justify-content:space-between;gap:8px;padding:6px 12px;font-size:14px}
 #avatars{display:flex;gap:6px;justify-content:center}#avatars button{padding:3px;border:3px solid #0000}#avatars button.on{border-color:var(--gold)}
 .sq.sb::before{background:radial-gradient(circle,#fff 25%,#c9ced8 40%,#000d 56%,transparent 72%)}.sq.sb svg{filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 5px #000)}
+.admin{position:fixed;z-index:7;touch-action:none}
+#horse{left:14px;bottom:14px;width:54px;height:54px;padding:5px;border-radius:50%;background:linear-gradient(135deg,#ffd36b,#c0392b);cursor:grab}
+#horse svg{width:100%;height:100%}
+#adminBox{left:80px;bottom:14px;width:230px;background:#141c27f2;border:1px solid var(--gold);border-radius:12px;padding:10px;display:grid;gap:8px}
+#adminHead{cursor:move;font-weight:700;color:var(--gold)}#adminElo{width:100%}
+#arrows{position:fixed;pointer-events:none;z-index:4}
 </style>
 </head>
 <body>
@@ -392,9 +398,18 @@ h2{margin:0;font-family:Georgia,serif}
 </div></div>
 <div id="duel" class="modal" hidden><div class="card"><h3>⚔ Lời thách đấu</h3><p id="duelText"></p>
   <button class="main" id="duelYes">Chấp nhận</button><button id="duelNo">Bỏ qua</button></div></div>
+<button id="horse" class="admin" hidden aria-label="Bảng admin"><svg viewBox="0 0 40 40"><use href="#wn"/></svg></button>
+<div id="adminBox" class="admin" hidden>
+  <div id="adminHead">♞ Admin · kéo để di chuyển</div>
+  <label><input type="checkbox" id="aArrow"> Mũi tên chỉ nước đi</label>
+  <label><input type="checkbox" id="aAuto"> Tự đánh cực nhanh</label>
+  <input id="adminElo" type="number" min="1" max="4000" placeholder="Elo mới" aria-label="Elo mới"><button class="main" id="setElo">Đặt elo</button>
+  <small id="adminMsg"></small>
+</div>
+<svg id="arrows" hidden></svg>
 <div id="end" hidden><div class="card" role="dialog" aria-label="Kết quả ván cờ">
   <div id="endKing"></div><h2 id="endTitle"></h2><p id="endText"></p><p id="endElo"></p>
-  <button class="main" id="endAgain">Chơi lại</button><button id="endClose">Xem bàn cờ</button><button id="endHome">Màn hình chính</button>
+  <button class="main" id="endAgain">Chơi lại</button><button id="endReview">Phân tích ván đấu</button><button id="endClose">Xem bàn cờ</button><button id="endHome">Màn hình chính</button>
 </div></div>
 
 <script id="engine">
@@ -664,6 +679,7 @@ const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook'].filter(Boolea
 function showRank() {
   const e = myElo();
   $('myRank').innerHTML = badge(e, 56) + `<div><b>${account ? account.name : 'Khách'}</b><br>${RANKS[rankOf(e)][1]} · ${e} Elo${account ? '' : '<br><small>Đăng nhập để cày elo</small>'}</div>`;
+  showAdmin();
   $('goAccount').hidden = !!account; $('logout').hidden = $('goProfile').hidden = $('goFriends').hidden = !account;
   if (account) $('myRank').querySelector('b').insertAdjacentHTML('afterend', `<br><small>@${account.id}</small>`);
 }
@@ -775,6 +791,55 @@ function closeReview() { view = total = hint = null; $('review').hidden = $('eva
 
 function render() {
   if (view) { const real = game; game = view; draw(); game = real; } else draw();
+  adminTick();
+}
+/* Trợ giúp của admin */
+let adminTimer = null;
+function showAdmin() {
+  const on = !!account?.admin;
+  $('horse').hidden = !on;
+  if (!on) { $('adminBox').hidden = $('arrows').hidden = true; $('aArrow').checked = $('aAuto').checked = false; }
+}
+function arrow(from, to, color) {
+  const r = $('board').getBoundingClientRect();
+  const at = s => { const c = $('board').querySelector(`[data-sq="${s}"]`).getBoundingClientRect(); return [c.x - r.x + c.width / 2, c.y - r.y + c.height / 2, c.width]; };
+  const [x1, y1, u] = at(from), [x2, y2] = at(to), a = Math.atan2(y2 - y1, x2 - x1), h = u * .45;
+  const p = (d, t) => `${x2 - Math.cos(a + t) * d},${y2 - Math.sin(a + t) * d}`;
+  return `<line x1="${x1}" y1="${y1}" x2="${x2 - Math.cos(a) * h * .7}" y2="${y2 - Math.sin(a) * h * .7}" stroke="${color}" stroke-width="${u * .16}" stroke-linecap="round"/><polygon points="${x2},${y2} ${p(h, .55)} ${p(h, -.55)}" fill="${color}"/>`;
+}
+function adminTick() {
+  clearTimeout(adminTimer);
+  const svg = $('arrows');
+  svg.hidden = true;
+  const help = $('aArrow').checked, auto = $('aAuto').checked;
+  if (!account?.admin || (!help && !auto) || !mode || view || $('game').hidden || !myTurn()) return;
+  adminTimer = setTimeout(() => {
+    if (!mode || !myTurn()) return;
+    if (mode === 'online' && state.assisted !== me) return socket.emit('assist');
+    const list = ranked(game.s, 2, 500).slice(0, 2).map(x => ({ from: sq(x.m.from), to: sq(x.m.to), promotion: x.m.promotion }));
+    if (!list.length) return;
+    if (auto) return play(list[0].from, list[0].to, list[0].promotion);
+    const r = $('board').getBoundingClientRect();
+    svg.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
+    svg.innerHTML = list.map((m, i) => arrow(m.from, m.to, i ? '#3a9bdc88' : '#2ecc71dd')).reverse().join('');
+    svg.hidden = false;
+  }, 80);
+}
+// Kéo để di chuyển; bấm (không kéo) vào ngựa để bật tắt bảng
+function movable(el, handle, onTap) {
+  handle.onpointerdown = e => {
+    const r = el.getBoundingClientRect(), dx = e.clientX - r.x, dy = e.clientY - r.y;
+    let moved = false;
+    handle.setPointerCapture?.(e.pointerId);
+    handle.onpointermove = m => {
+      if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 6) return;
+      moved = true;
+      el.style.left = Math.max(0, Math.min(innerWidth - el.offsetWidth, m.clientX - dx)) + 'px';
+      el.style.top = Math.max(0, Math.min(innerHeight - el.offsetHeight, m.clientY - dy)) + 'px';
+      el.style.bottom = 'auto';
+    };
+    handle.onpointerup = () => { handle.onpointermove = handle.onpointerup = null; if (!moved && onTap) onTap(); };
+  };
 }
 function draw() {
   const board = $('board'), last = mode === 'bot' || view ? game.history({ verbose: true }).pop() : view ? view.log.at(-1) : state?.last;
@@ -819,6 +884,7 @@ function draw() {
   $('status').textContent = text;
 
   const online = mode === 'online';
+  if (online && state.assisted && !state.result) $('status').textContent += state.assisted === me ? ' · Trợ giúp bật, ván không tính elo' : ' · Đối thủ (admin) đang dùng trợ giúp, ván không tính elo';
   if (online) for (const [id, c] of [['botName', me], ['topName', opp]])
     if (state.elo[c]) $(id).insertAdjacentHTML('beforeend', ' ' + badge(state.elo[c], 20) + state.elo[c]);
   $('roomBox').hidden = !online;
@@ -1074,7 +1140,8 @@ const ask = data => new Promise(done => socket.timeout(8000).emit('api', data, (
 let viewing = null;
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const AVA = ['k', 'q', 'r', 'b', 'n', 'p'], HUES = ['#e9b44c', '#d96b9b', '#6fbf73', '#5aa9e6', '#a78bfa', '#ef6f5e'];
-const avatarPic = (n = 0, cls = '') => `<span class="ava ${cls}" style="background:${HUES[n]}">${piece({ type: AVA[n], color: 'w' })}</span>`;
+const ADMIN_ART = '<svg viewBox="0 0 40 40"><path d="M9 11L7 2l7 5 6-7 6 7 7-5-2 9z" fill="#ffd54f" stroke="#5a3200" stroke-width="1.5"/><g transform="translate(5 9) scale(.75)"><use href="#wn"/></g></svg>';
+const avatarPic = (n = 0, cls = '') => n === 6 ? `<span class="ava ${cls}" style="background:conic-gradient(#ff3d3d,#ffd54f,#a463f2,#ff3d3d)">${ADMIN_ART}</span>` : `<span class="ava ${cls}" style="background:${HUES[n]}">${piece({ type: AVA[n], color: 'w' })}</span>`;
 const day = t => t ? new Date(t).toLocaleDateString('vi-VN') : '—';
 const who = p => `${avatarPic(p.avatar)}<span><b>${esc(p.name)}</b> ${badge(p.elo, 22)}<br><small>@${esc(p.id)} · ${p.online ? '🟢 online' : 'ngoại tuyến'}</small></span>`;
 function people(id, list, empty) {
@@ -1128,8 +1195,8 @@ $('duelYes').onclick = () => {
 };
 $('duelNo').onclick = () => $('duel').hidden = true;
 let picked = 0;
-const paintAvatars = () => [...$('avatars').children].forEach((b, i) => b.classList.toggle('on', i === picked));
-AVA.forEach((_, i) => { const b = document.createElement('button'); b.innerHTML = avatarPic(i); b.setAttribute('aria-label', 'Ảnh đại diện ' + (i + 1)); b.onclick = () => { picked = i; paintAvatars(); }; $('avatars').appendChild(b); });
+const paintAvatars = () => [...$('avatars').children].forEach((b, i) => { b.classList.toggle('on', i === picked); b.hidden = i === 6 && !account?.admin; });
+[...AVA, 'admin'].forEach((_, i) => { const b = document.createElement('button'); b.innerHTML = avatarPic(i); b.setAttribute('aria-label', 'Ảnh đại diện ' + (i + 1)); b.onclick = () => { picked = i; paintAvatars(); }; $('avatars').appendChild(b); });
 $('vEdit').onclick = () => { picked = account.avatar || 0; paintAvatars(); $('pName').value = account.name; $('pBio').value = account.bio; $('pId').textContent = `Mã định danh: @${account.id} (không đổi được)`; $('pMsg').textContent = ''; show('profile'); };
 $('goFriends').onclick = () => { $('results').innerHTML = ''; show('friends'); loadFriends(); };
 $('findBtn').onclick = async () => { const r = await ask({ type: 'search', q: $('find').value }); people('results', r.results || [], r.error || 'Không tìm thấy ai.'); };
@@ -1140,6 +1207,21 @@ $('saveProfile').onclick = async () => {
   if (r.me) { Object.assign(account, r.me); showRank(); }
   $('pMsg').textContent = r.error || 'Đã lưu.';
 };
+
+movable($('horse'), $('horse'), async () => {
+  $('adminBox').hidden = !$('adminBox').hidden;
+  if ($('adminBox').hidden) return;
+  const r = await ask({ type: 'adminInfo' });
+  $('adminMsg').textContent = r.error || (r.persistent ? 'Tài khoản: đã lưu bền ✔' : '⚠ Tài khoản đang lưu tạm, sẽ mất khi update');
+});
+movable($('adminBox'), $('adminHead'));
+$('aArrow').onchange = $('aAuto').onchange = () => { if (mode) render(); };
+$('setElo').onclick = async () => {
+  const r = await ask({ type: 'adminElo', elo: $('adminElo').value });
+  if (r.me) { Object.assign(account, r.me); showRank(); }
+  $('adminMsg').textContent = r.error || `Elo hiện tại: ${r.me.elo}`;
+};
+$('endReview').onclick = () => { $('end').hidden = true; $('analyse').click(); };
 
 // Mở từ liên kết mời
 const invite = new URLSearchParams(location.search).get('room');

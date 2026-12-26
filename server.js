@@ -31,7 +31,7 @@ function newGame(room) {
   clearTimeout(room.flag);
   Object.assign(room, {
     chess: new MangoChess(null, room.opt), time: { w: room.ms, b: room.ms },
-    since: null, result: null, change: null, last: null, rematch: new Set()
+    since: null, result: null, change: null, assisted: null, last: null, rematch: new Set()
   });
 }
 
@@ -50,7 +50,7 @@ const clampElo = v => Math.max(1, Math.min(4000, Math.round(+v) || 1));
 function rate(room, winner) {
   const { w, b } = room.players;
   // Khách và tự đấu với chính mình không tính elo
-  if (!w?.user || !b?.user || w.user === b.user || room.chess.history().length < 2) return;
+  if (room.assisted || !w?.user || !b?.user || w.user === b.user || room.chess.history().length < 2) return;
   w.elo = accounts.get(w.user).elo; b.elo = accounts.get(b.user).elo;
   const expected = 1 / (1 + 10 ** ((b.elo - w.elo) / 400));
   const delta = Math.round(40 * ((winner === null ? 0.5 : winner === 'w' ? 1 : 0) - expected));
@@ -80,7 +80,7 @@ function send(code) {
   const state = {
     turn: c.turn(), check: c.isCheck(), last: room.last,
     history: c.history(), moves: c.log.map(({ from, to, promotion }) => ({ from, to, promotion })), time: timeNow(room), running: !!room.since,
-    result: room.result, opt: room.opt,
+    result: room.result, opt: room.opt, assisted: room.assisted,
     name: { w: room.players.w?.name, b: room.players.b?.name }, change: room.change,
     elo: { w: room.players.w?.elo, b: room.players.b?.elo }, rematch: [...room.rematch],
     players: { w: !!room.players.w?.id, b: !!room.players.b?.id },
@@ -107,6 +107,13 @@ io.on('connection', socket => {
     return u ? { user: socket.data.user, name: u.display || u.name, elo: u.elo } : { user: null, name: 'Khách', elo: 1 };
   };
   let tries = 0;
+  // Admin bật trợ giúp trong ván online: đối thủ được báo và ván không tính elo
+  socket.on('assist', () => {
+    const room = rooms.get(code);
+    if (!room || room.result || room.assisted || !socket.data.user || !accounts.card(socket.data.user).admin) return;
+    room.assisted = color;
+    send(code);
+  });
   for (const type of ['register', 'login']) socket.on(type, async data => {
     try {
       if (++tries > 10) throw new Error('Thử quá nhiều lần, hãy tải lại trang sau ít phút');
@@ -141,6 +148,11 @@ io.on('connection', socket => {
       else if (req.type === 'search') done({ results: accounts.search(String(req.q || '').slice(0, 20), me).map(online) });
       else if (req.type === 'view' && accounts.get(key)) done(view());
       else if (req.type === 'social') done(social());
+      else if (req.type.startsWith('admin')) {
+        if (!accounts.card(me).admin) throw new Error('Chỉ dành cho admin');
+        if (req.type === 'adminElo') accounts.setElo(me, Math.max(1, Math.min(4000, Math.round(+req.elo) || 1)));
+        done({ me: accounts.card(me), persistent: accounts.persistent });
+      }
       else if (req.type === 'challenge') {
         const room = rooms.get(code);
         if (!room || !accounts.get(key) || accounts.relation(me, key) !== 'friend') throw new Error('Chỉ thách đấu được bạn bè');
