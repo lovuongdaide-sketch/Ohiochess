@@ -79,6 +79,8 @@ aside{width:100%;margin:auto}
 #rules button{border:3px solid #0000;opacity:.55;font-size:14px}#rules button.on{border-color:var(--gold);opacity:1}
 #rules svg{display:block;width:48px;height:48px;margin:0 auto 4px}
 #roomList{display:grid;gap:8px;width:100%;max-height:40vh;overflow:auto}
+.ranks{display:grid;gap:8px;width:100%}.ranks>div{display:flex;align-items:center;gap:14px;background:#0003;border-radius:10px;padding:6px 14px;text-align:left}.ranks>div.on{outline:3px solid var(--gold)}
+.opts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}#account input{text-transform:none;width:100%}
 </style>
 </head>
 <body>
@@ -272,8 +274,21 @@ aside{width:100%;margin:auto}
 <section id="menu" class="screen">
   <h1>OHIOCHESS!</h1>
   <div id="myRank"></div>
+  <div class="opts"><button id="goRanks">Rank</button><button id="goAccount">Đăng nhập</button><button id="logout" hidden>Đăng xuất</button></div>
   <button class="big" id="goOnline"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18c-3-3-3-15 0-18"/></svg>Online</button>
   <button class="big" id="goBot"><svg class="ic" viewBox="0 0 24 24"><path d="M5 8h14v11H5zM12 8V4M9 13h.01M15 13h.01M9 16h6M2 12v3M22 12v3"/></svg>Đấu bot</button>
+</section>
+
+<section id="ranks" class="screen" hidden>
+  <h2>Các bậc rank</h2><div class="ranks" id="rankList"></div><button class="back">Quay lại</button>
+</section>
+
+<section id="account" class="screen" hidden>
+  <h2>Tài khoản</h2>
+  <input id="user" placeholder="Tên đăng nhập" maxlength="16" autocomplete="username" aria-label="Tên đăng nhập">
+  <input id="pass" type="password" placeholder="Mật khẩu (từ 6 ký tự)" maxlength="72" autocomplete="current-password" aria-label="Mật khẩu">
+  <button class="main" id="login">Đăng nhập</button><button id="register">Tạo tài khoản mới</button>
+  <p id="authError" role="alert"></p><button class="back">Quay lại</button>
 </section>
 
 <section id="botSetup" class="screen" hidden>
@@ -288,6 +303,11 @@ aside{width:100%;margin:auto}
 
 <section id="lobby" class="screen" hidden>
   <h2>Chơi online</h2>
+  <div class="opts">
+    <label><input type="checkbox" id="oMango" checked> Tốt Mango</label>
+    <label><input type="checkbox" id="oRook" checked> Hyper Rook + 10×8</label>
+    <label>Phút mỗi bên <select id="oTime"><option>1</option><option>3</option><option>5</option><option selected>10</option><option>15</option><option>30</option></select></label>
+  </div>
   <button class="main" id="create">Tạo phòng mới</button>
   <div><input id="code" maxlength="6" placeholder="Mã phòng" aria-label="Mã phòng" size="9"> <button id="join">Vào phòng</button></div>
   <p id="error" role="alert"></p>
@@ -509,7 +529,7 @@ const $ = id => document.getElementById(id);
 let mode = null, game = null, me = 'w', state = null, room = null, socket = null;
 let sel = null, pre = null, drag = null, received = 0, token = 0, worker = null;
 
-function show(id) { for (const s of ['menu','botSetup','lobby','game']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
+function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
 const CASTLE = c => {
   const fill = c === 'w' ? '#fff' : '#000', line = c === 'w' ? '#000' : '#fff';
   return `<svg viewBox="0 0 40 40"><g fill="${fill}" stroke="#000" stroke-width="1.4" stroke-linejoin="round">
@@ -583,10 +603,14 @@ function badge(elo, size = 24) {
     : '<path d="M10 28l-1-15l6 6l5-10l5 10l6-6l-1 15z" fill="#ffd54f"/>';
   return `<svg class="rk" width="${size}" height="${size}" viewBox="0 0 40 40" role="img" aria-label="Rank ${name}"><path d="M20 1l17 6v13c0 10-8 16-17 19C11 36 3 30 3 20V7z" fill="${c}" stroke="#0006" stroke-width="2"/>${emblem}</svg>`;
 }
-function myElo() { try { return Math.max(1, +localStorage.getItem('ohio-elo') || 1); } catch { return 1; } }
+let account = null;
+const myElo = () => account?.elo || 1;
+const session = () => { try { return localStorage.getItem('ohio-session'); } catch { return null; } };
+const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook'].filter(Boolean).join(' + ') || 'Cờ thường';
 function showRank() {
   const e = myElo();
-  $('myRank').innerHTML = badge(e, 56) + `<div><b>${RANKS[rankOf(e)][1]}</b><br>${e} Elo</div>`;
+  $('myRank').innerHTML = badge(e, 56) + `<div><b>${account ? account.name : 'Khách'}</b><br>${RANKS[rankOf(e)][1]} · ${e} Elo${account ? '' : '<br><small>Đăng nhập để cày elo</small>'}</div>`;
+  $('goAccount').hidden = !!account; $('logout').hidden = !account;
 }
 
 /* Dàn bot: tên, elo, màu; hình vẽ bằng SVG */
@@ -728,7 +752,7 @@ function draw() {
   $('botName').textContent = `Bạn (${color(me)})`;
   $('topAv').innerHTML = mode === 'bot' ? avatar(botIndex()) : '';
   $('topName').textContent = mode === 'bot' ? `${BOTS[botIndex()][0]} (${$('eloNum').value})`
-    : `Đối thủ (${color(opp)})` + (state.players[opp] ? '' : ' – chưa kết nối');
+    : `${state.name?.[opp] || 'Đối thủ'} (${color(opp)})` + (state.players[opp] ? '' : ' – chưa kết nối');
   let text;
   if (mode === 'online' && state.result) {
     const w = state.result.winner;
@@ -824,18 +848,21 @@ function startBot() {
 
 /* Online */
 const saved = () => { try { return JSON.parse(sessionStorage.getItem('chess')); } catch { return null; } };
+let waitingCalls = null;
 function connect(then) {
   if (socket) return then && then();
+  if (waitingCalls) return waitingCalls.push(then);
+  waitingCalls = [then];
   const s = document.createElement('script');
   s.src = '/socket.io/socket.io.js';
-  s.onerror = () => { s.remove(); $('error').textContent = 'Chế độ online cần máy chủ. Hãy chạy game bằng npm start hoặc trên Render.'; };
+  s.onerror = () => { s.remove(); waitingCalls = null; $('error').textContent = 'Chế độ online cần máy chủ. Hãy chạy game bằng npm start hoặc trên Render.'; };
   s.onload = () => {
     socket = io();
     socket.on('rooms', list => {
       $('roomList').innerHTML = list.length ? '' : '<p>Chưa có phòng nào.</p>';
       for (const r of list) {
         const b = document.createElement('button');
-        b.innerHTML = `Phòng ${r.code} · ${badge(r.elo, 20)}${r.elo} Elo` + (r.busy ? ' · đang có người xin vào' : '');
+        b.innerHTML = `${r.name} · ${badge(r.elo, 20)}${r.elo} Elo<br><small>${modeText(r.opt)} · ${r.minutes} phút</small>` + (r.busy ? ' · đang có người xin vào' : '');
         b.disabled = r.busy;
         b.onclick = () => socket.emit('join', { code: r.code, elo: myElo() });
         $('roomList').appendChild(b);
@@ -845,9 +872,18 @@ function connect(then) {
     socket.on('approved', d => { room = d; socket.emit('join', { code: d.code, token: d.token, elo: myElo() }); });
     socket.on('request', r => {
       $('ask').hidden = !r;
-      if (r) $('askText').innerHTML = `${badge(r.elo, 40)} Người chơi ${r.elo} Elo xin vào phòng.`;
+      if (r) $('askText').innerHTML = `${badge(r.elo, 40)} ${r.name} (${r.elo} Elo) xin vào phòng.`;
     });
+    socket.on('auth', a => {
+      account = a;
+      try { a ? localStorage.setItem('ohio-session', a.session) : localStorage.removeItem('ohio-session'); } catch {}
+      $('pass').value = ''; $('authError').textContent = '';
+      showRank();
+      if (a && !$('account').hidden) show('menu');
+    });
+    socket.on('authError', t => $('authError').textContent = t);
     socket.on('connect', () => {
+      if (session()) socket.emit('resume', session());
       socket.emit('list');
       if (room) socket.emit('join', { code: room.code, token: room.token, elo: myElo() });
     });
@@ -860,13 +896,13 @@ function connect(then) {
     });
     socket.on('state', st => {
       endDrag();
-      if (st.result && st.change) try { localStorage.setItem('ohio-elo', st.elo[me]); } catch {}
-      mode = 'online'; state = st; received = Date.now(); game = MangoChess.replay(st.moves); closeReview();
+      if (st.result && st.change && account) account.elo = st.elo[me];
+      mode = 'online'; state = st; received = Date.now(); game = MangoChess.replay(st.moves, st.opt); closeReview();
       if (st.result || !st.history.length) pre = null;
       if (sel && game.get(sel)?.color !== me) sel = null;
       show('game'); render(); runPremove();
     });
-    then && then();
+    waitingCalls.forEach(f => f && f()); waitingCalls = null;
   };
   document.body.appendChild(s);
 }
@@ -900,13 +936,13 @@ $('yes').onclick = () => { socket.emit('answer', true); $('ask').hidden = true; 
 $('no').onclick = () => { socket.emit('answer', false); $('ask').hidden = true; };
 document.querySelectorAll('.back').forEach(b => b.onclick = () => { if (socket) socket.emit('cancel'); room = null; show('menu'); });
 $('startBot').onclick = startBot;
-$('create').onclick = () => connect(() => socket.emit('create', { elo: myElo() }));
+$('create').onclick = () => connect(() => socket.emit('create', { mango: $('oMango').checked, rook: $('oRook').checked, minutes: +$('oTime').value }));
 $('join').onclick = () => connect(() => socket.emit('join', { code: $('code').value, elo: myElo() }));
 $('resign').onclick = () => socket.emit('resign');
 $('again').onclick = () => mode === 'bot' ? startBot() : socket.emit('rematch');
 $('leave').onclick = () => {
   token++; mode = null; room = null; $('ask').hidden = true; sel = pre = null;
-  if (socket) { socket.disconnect(); socket = null; }
+  if (socket) socket.disconnect().connect();
   try { sessionStorage.removeItem('chess'); history.replaceState(null, '', location.pathname); } catch {}
   show('menu');
 };
@@ -952,6 +988,22 @@ for (const [id, key, art, name] of [['rMango', 'mango', MANGO, 'Tốt Mango'], [
   $(id).onclick = () => { rules[key] = !rules[key]; paint(); };
   paint();
 }
+
+$('goRanks').onclick = () => {
+  const mine = rankOf(myElo());
+  $('rankList').innerHTML = RANKS.map(([max, name], i) => {
+    const min = i ? RANKS[i - 1][0] + 1 : 1;
+    return `<div class="${i === mine ? 'on' : ''}">${badge(min, 52)}<div><b>${name}</b><br>${max === Infinity ? 'Trên ' + (min - 1) : min + '–' + max} Elo</div></div>`;
+  }).join('');
+  show('ranks');
+};
+$('goAccount').onclick = () => { $('authError').textContent = ''; show('account'); connect(); };
+for (const type of ['login', 'register']) $(type).onclick = () => {
+  if (!socket) return $('authError').textContent = 'Tài khoản cần máy chủ (Render hoặc npm start).';
+  socket.emit(type, { name: $('user').value.trim(), pass: $('pass').value });
+};
+$('logout').onclick = () => { if (socket) socket.emit('logout', session()); };
+connect();
 
 // Mở từ liên kết mời
 const invite = new URLSearchParams(location.search).get('room');

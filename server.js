@@ -14,6 +14,7 @@ function find(name) {
   return found;
 }
 const MangoChess = require(find('engine.js'));
+const accounts = require('./accounts.js');
 
 const app = express();
 const server = http.createServer(app);
@@ -29,7 +30,7 @@ const other = c => (c === 'w' ? 'b' : 'w');
 function newGame(room) {
   clearTimeout(room.flag);
   Object.assign(room, {
-    chess: new MangoChess(), time: { w: START_MS, b: START_MS },
+    chess: new MangoChess(null, room.opt), time: { w: room.ms, b: room.ms },
     since: null, result: null, change: null, last: null, rematch: new Set()
   });
 }
@@ -48,12 +49,15 @@ const clampElo = v => Math.max(1, Math.min(4000, Math.round(+v) || 1));
 // Chỉ ván người với người mới tính elo, và cả hai phải đã đi ít nhất 1 nước
 function rate(room, winner) {
   const { w, b } = room.players;
-  if (!w || !b || room.chess.history().length < 2) return;
+  // Khách và tự đấu với chính mình không tính elo
+  if (!w?.user || !b?.user || w.user === b.user || room.chess.history().length < 2) return;
+  w.elo = accounts.get(w.user).elo; b.elo = accounts.get(b.user).elo;
   const expected = 1 / (1 + 10 ** ((b.elo - w.elo) / 400));
   const delta = Math.round(40 * ((winner === null ? 0.5 : winner === 'w' ? 1 : 0) - expected));
   const nw = clampElo(w.elo + delta), nb = clampElo(b.elo - delta);
   room.change = { w: nw - w.elo, b: nb - b.elo };
   w.elo = nw; b.elo = nb;
+  accounts.setElo(w.user, nw); accounts.setElo(b.user, nb);
 }
 
 function finish(room, result) {
@@ -72,7 +76,8 @@ function send(code) {
   const state = {
     turn: c.turn(), check: c.isCheck(), last: room.last,
     history: c.history(), moves: c.log.map(({ from, to, promotion }) => ({ from, to, promotion })), time: timeNow(room), running: !!room.since,
-    result: room.result, change: room.change,
+    result: room.result, opt: room.opt,
+    name: { w: room.players.w?.name, b: room.players.b?.name }, change: room.change,
     elo: { w: room.players.w?.elo, b: room.players.b?.elo }, rematch: [...room.rematch],
     players: { w: !!room.players.w?.id, b: !!room.players.b?.id },
     ready: !!(room.players.w && room.players.b)
@@ -86,11 +91,32 @@ function send(code) {
 
 // Phòng đang chờ người thứ hai
 const openRooms = () => [...rooms].filter(([, r]) => r.players.w?.id && !r.players.b || r.players.b?.id && !r.players.w)
-  .map(([code, r]) => ({ code, elo: (r.players.w || r.players.b).elo, busy: !!r.pending }));
+  .map(([code, r]) => ({ code, elo: (r.players.w || r.players.b).elo, name: (r.players.w || r.players.b).name, opt: r.opt, minutes: r.ms / 60000, busy: !!r.pending }));
 const lobby = () => io.to('lobby').emit('rooms', openRooms());
 
 io.on('connection', socket => {
   let code = null, color = null, asking = null;
+
+  // Thông tin người chơi lấy từ tài khoản trên máy chủ, không tin dữ liệu từ trình duyệt
+  const who = () => {
+    const u = socket.data.user && accounts.get(socket.data.user);
+    return u ? { user: socket.data.user, name: u.name, elo: u.elo } : { user: null, name: 'Khách', elo: 1 };
+  };
+  let tries = 0;
+  for (const type of ['register', 'login']) socket.on(type, async data => {
+    try {
+      if (++tries > 10) throw new Error('Thử quá nhiều lần, hãy tải lại trang sau ít phút');
+      const a = await accounts[type](String(data?.name || ''), String(data?.pass || ''));
+      socket.data.user = a.key;
+      socket.emit('auth', a);
+    } catch (e) { socket.emit('authError', e.message); }
+  });
+  socket.on('resume', token => {
+    const a = accounts.resume(token);
+    socket.data.user = a?.key;
+    socket.emit('auth', a);
+  });
+  socket.on('logout', token => { accounts.logout(token); socket.data.user = null; socket.emit('auth', null); });
 
   socket.on('list', () => { socket.join('lobby'); socket.emit('rooms', openRooms()); });
 
@@ -112,31 +138,32 @@ io.on('connection', socket => {
     const free = ['w', 'b'].find(k => !room.players[k]);
     if (ok && free) {
       const token = crypto.randomUUID();
-      room.players[free] = { elo: req.elo, id: null, token };
+      room.players[free] = { user: req.user, name: req.name, elo: req.elo, id: null, token };
       io.to(req.id).emit('approved', { code, token });
     } else io.to(req.id).emit('problem', 'Chủ phòng đã từ chối.');
     lobby();
   });
 
-  function enter(c, col, token, elo) {
+  function enter(c, col, token, info) {
     code = c; color = col; asking = null;
     socket.leave('lobby');
     const room = rooms.get(code);
     clearTimeout(room.expire);
-    room.players[color] = { elo: clampElo(elo), ...room.players[color], id: socket.id, token };
+    room.players[color] = { ...info, ...room.players[color], id: socket.id, token };
     socket.emit('joined', { code, color, token });
     send(code);
-    if (room.pending) socket.emit('request', { elo: room.pending.elo });
+    if (room.pending) socket.emit('request', { elo: room.pending.elo, name: room.pending.name });
   }
 
   socket.on('create', data => {
     if (code) return;
     let c;
     do c = crypto.randomBytes(3).toString('hex').toUpperCase(); while (rooms.has(c));
-    const room = { players: {} };
+    const minutes = [1, 3, 5, 10, 15, 30].includes(+data?.minutes) ? +data.minutes : 10;
+    const room = { players: {}, ms: minutes * 60000, opt: { mango: data?.mango !== false, rook: data?.rook !== false } };
     newGame(room);
     rooms.set(c, room);
-    enter(c, Math.random() < 0.5 ? 'w' : 'b', crypto.randomUUID(), data?.elo);
+    enter(c, Math.random() < 0.5 ? 'w' : 'b', crypto.randomUUID(), who());
   });
 
   socket.on('join', data => {
@@ -154,8 +181,8 @@ io.on('connection', socket => {
     if (room.pending && room.pending.id !== socket.id) return socket.emit('problem', 'Đang có người khác xin vào phòng này.');
     cancel();
     asking = c;
-    room.pending = { id: socket.id, elo: clampElo(data.elo) };
-    io.to(host.id).emit('request', { elo: room.pending.elo });
+    room.pending = { id: socket.id, ...who() };
+    io.to(host.id).emit('request', { elo: room.pending.elo, name: room.pending.name });
     socket.emit('waiting', c);
     lobby();
   });
@@ -243,4 +270,5 @@ io.on('connection', socket => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('Đang chạy ở cổng ' + PORT));
+accounts.load().then(() => server.listen(PORT, () => console.log('Đang chạy ở cổng ' + PORT)))
+  .catch(e => { console.error(e); process.exit(1); });
