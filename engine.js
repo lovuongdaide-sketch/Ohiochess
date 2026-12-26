@@ -1,5 +1,5 @@
 // OHIOCHESS: bàn 10x8 (thêm cột a và j). x = còn xoài (tốt) hoặc còn khiên (hyper rook 'h')
-const F = 'abcdefghij', VAL = { p:100, n:320, b:330, r:500, h:700, q:900, k:20000 };
+const F = 'abcdefghij', VAL = { p:100, n:320, b:330, r:500, h:700, q:900, k:20000, shield:300 };
 const idx = s => (8 - +s.slice(1)) * 10 + F.indexOf(s[0]);
 const sq = i => F[i % 10] + (8 - Math.floor(i / 10));
 const ORTH = [[1,0],[-1,0],[0,1],[0,-1]], DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], JUMP = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
@@ -13,7 +13,7 @@ function startState({ mango = true, rook = true } = {}) {
     b[(7 - k) * 10 + f] = { type: t, color: 'w', x };
     b[k * 10 + f] = { type: t, color: 'b', x };
   }));
-  return { b, turn: 'w', ep: -1, castle: 'KQkq', half: 0, lo };
+  return { b, turn: 'w', ep: -1, castle: 'KQkq', half: 0, lo, hyper: rook ? 'wb' : '' };
 }
 function attacked(b, i, by, lo) {
   const f = i % 10, r = Math.floor(i / 10);
@@ -27,16 +27,17 @@ function attacked(b, i, by, lo) {
   });
   return ray(ORTH, 'rqh') || ray(DIAG, 'bq');
 }
-const inCheck = (s, c) => { const k = s.b.findIndex(p => p && p.type === 'k' && p.color === c); return k < 0 || attacked(s.b, k, c === 'w' ? 'b' : 'w', s.lo); };
+// Hyper King còn khiên thì không bị tính là chiếu
+const inCheck = (s, c) => { const k = s.b.findIndex(p => p && p.type === 'k' && p.color === c); return k < 0 || !s.b[k].x && attacked(s.b, k, c === 'w' ? 'b' : 'w', s.lo); };
 function pseudo(s) {
   const out = [], b = s.b, me = s.turn, up = me === 'w' ? -1 : 1;
   b.forEach((p, i) => {
     if (!p || p.color !== me) return;
     const f = i % 10, r = Math.floor(i / 10);
     const add = (to, extra) => {
-      const t = b[to];
-      if (p.type === 'p' && Math.floor(to / 10) === (me === 'w' ? 0 : 7)) for (const pr of 'qrbn') out.push({ from: i, to, promotion: pr, captured: t?.type, ...extra });
-      else out.push({ from: i, to, captured: t?.type, ...extra });
+      const t = b[to], hit = t?.type === 'k' && t.x ? 'shield' : t?.type;
+      if (p.type === 'p' && Math.floor(to / 10) === (me === 'w' ? 0 : 7)) for (const pr of 'qrbn') out.push({ from: i, to, promotion: pr, captured: hit, ...extra });
+      else out.push({ from: i, to, captured: hit, ...extra });
     };
     const step = (x, y) => { if (on(f + x, r + y, s.lo) && b[(r + y) * 10 + f + x]?.color !== me) add((r + y) * 10 + f + x); };
     const slide = dirs => dirs.forEach(([x, y]) => {
@@ -52,7 +53,22 @@ function pseudo(s) {
     else if (p.type === 'k') {
       [...ORTH, ...DIAG].forEach(([x, y]) => step(x, y));
       const home = me === 'w' ? 7 : 0, foe = me === 'w' ? 'b' : 'w';
+      // Hyper King bắn laser: 8 hướng, trúng quân đầu tiên cách từ 2 ô
+      if (p.hyper) [...ORTH, ...DIAG].forEach(([x, y]) => {
+        for (let d = 1; on(f + x * d, r + y * d, s.lo); d++) {
+          const j = (r + y * d) * 10 + f + x * d, t = b[j];
+          if (!t) continue;
+          if (d > 1 && t.color !== me && t.type !== 'k') out.push({ from: i, to: j, mango: true, laser: true, captured: t.type });
+          break;
+        }
+      });
       if (i !== home * 10 + 5) return;
+      // Nhập thành với tòa thành: vua biến thành Hyper King
+      if (s.hyper.includes(me)) for (const [rf, empty, pass, kf, tf] of [[9, [6, 7, 8], [5, 6, 7], 7, 6], [0, [1, 2, 3, 4], [5, 4, 3], 3, 4]]) {
+        const tower = b[home * 10 + rf];
+        if (tower?.type === 'h' && tower.color === me && empty.every(e => !b[home * 10 + e]) && pass.every(e => !attacked(b, home * 10 + e, foe, s.lo)))
+          add(home * 10 + kf, { hyper: [home * 10 + rf, home * 10 + tf] });
+      }
       for (const [flag, rf, empty, pass] of [['K', 8, [6, 7], [5, 6]], ['Q', 1, [2, 3, 4], [5, 4]]]) {
         const rook = b[home * 10 + rf];
         if (s.castle.includes(me === 'w' ? flag : flag.toLowerCase()) && rook?.type === 'r' && rook.color === me &&
@@ -82,19 +98,26 @@ function pseudo(s) {
 }
 function next(s, m) {
   const b = s.b.slice(), p = b[m.from], t = b[m.to];
-  const n = { b, turn: s.turn === 'w' ? 'b' : 'w', ep: -1, castle: s.castle, half: s.half + 1, lo: s.lo };
+  const n = { b, turn: s.turn === 'w' ? 'b' : 'w', ep: -1, castle: s.castle, half: s.half + 1, lo: s.lo, hyper: s.hyper };
   if (p.type === 'p' || m.captured) n.half = 0;
-  const shielded = t && t.type === 'h' && t.x;
-  if (m.mango) { b[m.from] = { ...p, x: false }; b[m.to] = shielded ? { ...t, x: false } : null; return n; }
-  if (shielded) { b[m.to] = { ...t, x: false }; return n; } // khiên chặn: quân tấn công đứng yên
+  const shielded = t && (t.type === 'h' || t.type === 'k') && t.x;
+  // Vua hoặc tòa thành đã đi, hay vua từng bị chiếu, thì mất quyền Hyper
+  const done = () => {
+    for (const [c, squares] of [['w', [75, 70, 79]], ['b', [5, 0, 9]]])
+      if ((!m.mango && squares.includes(m.from)) || inCheck(n, c)) n.hyper = n.hyper.replace(c, '');
+    return n;
+  };
+  if (m.mango) { if (!m.laser) b[m.from] = { ...p, x: false }; b[m.to] = shielded ? { ...t, x: false } : null; return done(); }
+  if (shielded) { b[m.to] = { ...t, x: false }; return done(); } // khiên chặn: quân tấn công đứng yên
   b[m.to] = m.promotion ? { type: m.promotion, color: p.color, x: false } : p;
   b[m.from] = null;
   if (m.enpassant) b[m.to + (p.color === 'w' ? 10 : -10)] = null;
   if (m.double) n.ep = (m.from + m.to) / 2;
   if (m.castle !== undefined) { const row = m.to - m.to % 10; b[row + (m.castle === 8 ? 6 : 4)] = b[row + m.castle]; b[row + m.castle] = null; }
+  if (m.hyper) { b[m.to] = { ...p, x: true, hyper: true }; b[m.hyper[1]] = b[m.hyper[0]]; b[m.hyper[0]] = null; }
   for (const [flag, at] of [['K', 78], ['Q', 71], ['k', 8], ['q', 1], ['K', 75], ['Q', 75], ['k', 5], ['q', 5]])
     if (m.from === at || m.to === at) n.castle = n.castle.replace(flag, '');
-  return n;
+  return done();
 }
 const legal = s => pseudo(s).filter(m => !inCheck(next(s, m), s.turn));
 
@@ -112,9 +135,9 @@ class MangoChess {
     const found = legal(this.s).filter(m => sq(m.from) === from && sq(m.to) === to);
     const m = found.find(x => x.promotion === (promotion || 'q')) || found[0];
     if (!m) throw new Error('Nước không hợp lệ');
-    const t = this.s.b[m.to], blocked = !!t && t.type === 'h' && t.x;
-    const done = { from, to, promotion: m.promotion, mango: !!m.mango, hit: m.mango && t && !blocked ? { type: t.type, color: t.color } : null,
-      san: (m.mango ? 'Xoài ' : '') + this.label(from) + (m.captured ? 'x' : '-') + this.label(to) + (m.promotion ? '=' + m.promotion.toUpperCase() : '') + (blocked ? ' 🛡' : ''), prev: this.s };
+    const t = this.s.b[m.to], blocked = !!t && (t.type === 'h' || t.type === 'k') && t.x;
+    const done = { from, to, promotion: m.promotion, mango: !!m.mango, laser: !!m.laser, hit: m.mango && t && !blocked ? { type: t.type, color: t.color } : null,
+      san: (m.laser ? 'Laser ' : m.mango ? 'Xoài ' : m.hyper ? 'HYPER ' : '') + this.label(from) + (m.captured ? 'x' : '-') + this.label(to) + (m.promotion ? '=' + m.promotion.toUpperCase() : '') + (blocked ? ' 🛡' : ''), prev: this.s };
     this.s = next(this.s, m);
     this.log.push(done);
     return done;
@@ -138,7 +161,7 @@ function evaluate(s) {
   let v = 0;
   s.b.forEach((p, i) => {
     if (!p) return;
-    let x = VAL[p.type] + (p.x ? (p.type === 'h' ? 150 : 40) : 0);
+    let x = VAL[p.type] + (p.x ? (p.type === 'h' ? 150 : p.type === 'k' ? 400 : 40) : 0) + (p.hyper ? 500 : 0);
     if (p.type !== 'k') x += (8 - Math.abs(4.5 - i % 10) - Math.abs(3.5 - Math.floor(i / 10))) * 5;
     v += p.color === s.turn ? x : -x;
   });

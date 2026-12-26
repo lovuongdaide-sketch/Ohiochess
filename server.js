@@ -252,7 +252,7 @@ io.on('connection', socket => {
         : room.chess.move({ from: m.from, to: m.to, promotion: m.promotion });
     } catch { return send(code); }
     room.time = time;
-    room.last = { from: done.from, to: done.to, mango: !!done.mango, hit: done.hit };
+    room.last = { from: done.from, to: done.to, mango: !!done.mango, laser: !!done.laser, hit: done.hit };
     room.since = Date.now();
     clearTimeout(room.flag);
     const c = room.chess;
