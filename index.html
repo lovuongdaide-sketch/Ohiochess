@@ -24,7 +24,7 @@ button.main,.big{background:var(--gold);color:#1c1c1c;font-weight:600}
 .sq{position:relative;min-width:0;min-height:0;background:#ecdab9}.sq.d{background:#a87c5a}
 .sq.last{box-shadow:inset 0 0 0 99px #cdd26a88}.sq.pre{background:#d96b62}.sq.sel{background:#829769}
 .sq.check{background:radial-gradient(#f22 20%,#f228 50%,transparent 75%),#ecdab9}
-.sq svg{position:absolute;inset:4%;width:92%;height:92%;pointer-events:none;filter:drop-shadow(0 2px 2px #0006)}
+.sq>svg{position:absolute;inset:4%;width:92%;height:92%;pointer-events:none;filter:drop-shadow(0 2px 2px #0006)}
 .sq.can::after{content:"";position:absolute;inset:35%;border-radius:50%;background:#14551e80}
 .sq.can.has::after{inset:3%;background:none;border:4px solid #14551e80}
 .sq small{position:absolute;left:3px;bottom:0;font-size:11px;color:#5c3f2a;pointer-events:none}
@@ -66,7 +66,7 @@ aside{width:100%;margin:auto}
 #myRank{display:flex;align-items:center;gap:12px;background:#0003;border-radius:12px;padding:10px 18px;text-align:left}
 #app{--size:min(calc(50vw - 56px),calc((100vh - 130px)*1.25))}
 #board{grid-template:repeat(8,1fr)/repeat(10,1fr);height:calc(var(--size)*.8)}
-.sq svg{inset:3%}.demo{display:grid;gap:0;width:max-content;margin:6px auto;border-radius:6px;overflow:hidden}.demo .sq{width:30px;height:30px}
+.sq>svg{inset:3%}.demo{display:grid;gap:0;width:max-content;margin:6px auto;border-radius:6px;overflow:hidden}.demo .sq{width:30px;height:30px}
 @media(max-width:760px){#app{--size:92vw}}
 #infoBtn{position:fixed;left:12px;top:12px;z-index:4}
 #info .card{display:block;text-align:left;max-height:90vh;overflow:auto;width:min(92vw,420px)}
@@ -112,6 +112,7 @@ h2{margin:0;font-family:Georgia,serif}
 .verdict{display:flex;align-items:center;gap:10px;border-radius:12px;padding:8px 12px;color:#111;font-weight:700}.verdict svg{width:40px;height:40px;flex:none}
 .beam{position:fixed;z-index:6;pointer-events:none;border-radius:99px;transform-origin:0 50%}
 #aDelay{width:100%}
+#mute{position:fixed;right:12px;bottom:12px;z-index:9;width:44px;height:44px;padding:9px;border-radius:50%}#mute svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
@@ -291,11 +292,13 @@ h2{margin:0;font-family:Georgia,serif}
 <button id="infoBtn">Quân đặc biệt</button>
 <div id="info" class="modal" hidden><div class="card">
   <h3>Hyper Rook (tòa thành)</h3><div id="demoRook"></div><p>Đi như Xe. Có 1 lớp khiên xanh: đòn đầu tiên (quân đánh hoặc xoài) chỉ phá khiên. Quân tấn công đứng yên và mất lượt. Đòn thứ hai mới hạ được.</p>
-  <h3>Hyper King</h3><div id="demoKing"></div><p>Khi Vua và cả hai Hyper Rook chưa đi, Vua chưa từng bị chiếu và đường trống, hãy đi Vua 2 ô về phía một tòa thành. Vua thành Hyper King: đỡ được 1 đòn và bắn laser theo đường thẳng, đường chéo, trúng quân đầu tiên cách từ 2 ô. Vua vẫn đứng yên.</p>
+  <h3>Hyper King</h3><div id="demoKing"></div><p>Khi Vua và cả hai Hyper Rook chưa đi, Vua chưa từng bị chiếu và đường trống, hãy đi Vua 2 ô về phía một tòa thành. Tòa thành đó bị hy sinh, Vua thành Hyper King: đỡ được 1 đòn và bắn laser theo đường thẳng, đường chéo, trúng quân đầu tiên cách từ 2 ô. Vua vẫn đứng yên.</p>
+  <h3>Hủ ngẫu nhiên</h3><p>Sau mỗi 25 nước của mỗi bên, mọi quân bị úp hủ và đổi ruột ngẫu nhiên trong cùng phe. Hủ đi theo hình in trên đó, đi xong thì vỡ. Vua lộ ra đúng lúc bị tấn công sẽ thành Hyper King. Hủ chứa Vua bị ăn là thua. Mở hết hủ mới đếm lại 25 nước.</p>
   <h3>Tốt mang xoài</h3><div id="demoMango"></div><p>Mỗi Tốt có 1 quả, ném theo đường chéo phía trước từ 2 ô trở lên. Quân đứng trước chặn đường. Không ném được Vua. Ăn chéo sát bên vẫn giữ xoài.</p>
   <h3>Bàn 10×8</h3><div id="demoBoard"></div><p>Thêm cột trái (a) và cột phải (j). Mỗi bên có thêm 2 Hyper Rook ở góc và 2 Tốt đứng trước chúng.</p>
   <button class="main" id="infoClose">Đóng</button>
 </div></div>
+<button id="mute"></button>
 <div id="app">
 <div id="main">
     <div class="bar"><div class="who"><span id="topAv"></span><div><span id="topName"></span><div class="taken" id="topTaken"></div></div></div><span class="clock" id="topClock"></span></div>
@@ -352,7 +355,7 @@ h2{margin:0;font-family:Georgia,serif}
   <h2>Chọn đối thủ</h2>
   <div id="bots"></div>
   <input id="eloNum" type="hidden" value="400">
-  <div class="rules"><button id="rMango"></button><button id="rRook"></button></div>
+  <div class="rules"><button id="rMango"></button><button id="rRook"></button><button id="rCrate"></button></div>
   <label>Bạn cầm <select id="side"><option value="w">Trắng</option><option value="b">Đen</option></select></label>
   <button class="main" id="startBot">Bắt đầu</button>
   <button class="back">Quay lại</button>
@@ -395,7 +398,7 @@ h2{margin:0;font-family:Georgia,serif}
 </div></div>
 <div id="make" class="modal" hidden><div class="card" role="dialog" aria-label="Tạo phòng">
   <h3>Tạo phòng · Chế độ OHIO</h3>
-  <div class="rules"><button id="cMango"></button><button id="cRook"></button></div>
+  <div class="rules"><button id="cMango"></button><button id="cRook"></button><button id="cCrate"></button></div>
   <div id="mkMango"></div><small>Tốt ném xoài theo đường chéo, quân đứng trước chặn đường.</small>
   <div id="mkRook"></div><small>Tòa thành đi như Xe và có 1 lớp khiên.</small>
   <label>Phút mỗi bên <select id="oTime"><option>1</option><option>3</option><option>5</option><option selected>10</option><option>15</option><option>30</option></select></label>
@@ -426,7 +429,9 @@ const idx = s => (8 - +s.slice(1)) * 10 + F.indexOf(s[0]);
 const sq = i => F[i % 10] + (8 - Math.floor(i / 10));
 const ORTH = [[1,0],[-1,0],[0,1],[0,-1]], DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]], JUMP = [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
 const on = (f, r, lo) => f >= lo && f < 10 - lo && r >= 0 && r < 8;
-function startState({ mango = true, rook = true } = {}) {
+// Cứ mỗi bên đi CRATE_EVERY nước (khi không còn hủ nào) thì tất cả quân bị úp hủ
+const CRATE_EVERY = 25;
+function startState({ mango = true, rook = true, crate = true, seed = 1 } = {}) {
   const lo = rook ? 0 : 1;
   const b = Array(80).fill(null);
   ['hrnbqkbnrh', 'pppppppppp'].forEach((row, k) => [...row].forEach((t, f) => {
@@ -435,7 +440,7 @@ function startState({ mango = true, rook = true } = {}) {
     b[(7 - k) * 10 + f] = { type: t, color: 'w', x };
     b[k * 10 + f] = { type: t, color: 'b', x };
   }));
-  return { b, turn: 'w', ep: -1, castle: 'KQkq', half: 0, lo, hyper: rook ? 'wb' : '' };
+  return { b, turn: 'w', ep: -1, castle: 'KQkq', half: 0, lo, hyper: rook ? 'wb' : '', crate, seed, ply: 0, round: 0 };
 }
 function attacked(b, i, by, lo) {
   const f = i % 10, r = Math.floor(i / 10);
@@ -450,14 +455,37 @@ function attacked(b, i, by, lo) {
   return ray(ORTH, 'rqh') || ray(DIAG, 'bq');
 }
 // Hyper King còn khiên thì không bị tính là chiếu
-const inCheck = (s, c) => { const k = s.b.findIndex(p => p && p.type === 'k' && p.color === c); return k < 0 || !s.b[k].x && attacked(s.b, k, c === 'w' ? 'b' : 'w', s.lo); };
+const inCheck = (s, c) => { const k = s.b.findIndex(p => p && p.type === 'k' && !p.crate && p.color === c); return k >= 0 && !s.b[k].x && attacked(s.b, k, c === 'w' ? 'b' : 'w', s.lo); };
+const guarded = t => !!t && (t.crate ? !!(t.crate.hyper && t.crate.x) : (t.type === 'h' || t.type === 'k') && t.x);
+// Phá khiên: nếu đang trong hủ thì hủ vỡ, lộ Hyper King không còn khiên
+const strip = t => t.crate ? { type: t.crate.type, color: t.color, hyper: true, x: false } : { ...t, x: false };
+const lost = (s, c) => !s.b.some(p => p && p.color === c && (p.crate ? p.crate.type === 'k' : p.type === 'k'));
+function shuffle(n) {
+  let a = (n.seed + ++n.round * 7919) >>> 0;
+  const random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  for (const color of ['w', 'b']) {
+    const at = n.b.map((p, i) => (p?.color === color ? i : -1)).filter(i => i >= 0);
+    const inside = at.map(i => ({ type: n.b[i].type, x: n.b[i].x, hyper: n.b[i].hyper }));
+    for (let i = inside.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [inside[i], inside[j]] = [inside[j], inside[i]]; }
+    at.forEach((i, k) => { n.b[i] = { type: n.b[i].type, color, x: false, crate: inside[k] }; });
+  }
+  Object.assign(n, { castle: '', hyper: '', ep: -1, ply: 0 });
+}
+// Quân vừa đi xong thì hủ vỡ, lộ quân bên trong
+function open(n, i) {
+  const p = n.b[i], inside = p.crate, row = Math.floor(i / 10);
+  let q = { type: inside.type, color: p.color, x: inside.x, hyper: inside.hyper };
+  if (q.type === 'k' && !q.hyper && attacked(n.b, i, p.color === 'w' ? 'b' : 'w', n.lo)) q = { ...q, hyper: true, x: true };
+  if (q.type === 'p' && row === (p.color === 'w' ? 0 : 7)) q = { type: 'q', color: p.color, x: false };
+  n.b[i] = q;
+}
 function pseudo(s) {
   const out = [], b = s.b, me = s.turn, up = me === 'w' ? -1 : 1;
   b.forEach((p, i) => {
     if (!p || p.color !== me) return;
     const f = i % 10, r = Math.floor(i / 10);
     const add = (to, extra) => {
-      const t = b[to], hit = t?.type === 'k' && t.x ? 'shield' : t?.type;
+      const t = b[to], hit = guarded(t) ? 'shield' : t?.crate ? (t.crate.type === 'k' ? 'k' : t.type === 'k' ? 'q' : t.type) : t?.type === 'k' && t.x ? 'shield' : t?.type;
       if (p.type === 'p' && Math.floor(to / 10) === (me === 'w' ? 0 : 7)) for (const pr of 'qrbn') out.push({ from: i, to, promotion: pr, captured: hit, ...extra });
       else out.push({ from: i, to, captured: hit, ...extra });
     };
@@ -480,16 +508,16 @@ function pseudo(s) {
         for (let d = 1; on(f + x * d, r + y * d, s.lo); d++) {
           const j = (r + y * d) * 10 + f + x * d, t = b[j];
           if (!t) continue;
-          if (d > 1 && t.color !== me && t.type !== 'k') out.push({ from: i, to: j, mango: true, laser: true, captured: t.type });
+          if (d > 1 && t.color !== me && (t.type !== 'k' || t.crate)) out.push({ from: i, to: j, mango: true, laser: true, captured: guarded(t) ? 'shield' : t.crate?.type === 'k' ? 'k' : t.type });
           break;
         }
       });
       if (i !== home * 10 + 5) return;
       // Nhập thành với tòa thành: vua biến thành Hyper King
-      if (s.hyper.includes(me)) for (const [rf, empty, pass, kf, tf] of [[9, [6, 7, 8], [5, 6, 7], 7, 6], [0, [1, 2, 3, 4], [5, 4, 3], 3, 4]]) {
+      if (s.hyper.includes(me)) for (const [rf, empty, pass, kf] of [[9, [6, 7, 8], [5, 6, 7], 7], [0, [1, 2, 3, 4], [5, 4, 3], 3]]) {
         const tower = b[home * 10 + rf];
         if (tower?.type === 'h' && tower.color === me && empty.every(e => !b[home * 10 + e]) && pass.every(e => !attacked(b, home * 10 + e, foe, s.lo)))
-          add(home * 10 + kf, { hyper: [home * 10 + rf, home * 10 + tf] });
+          add(home * 10 + kf, { hyper: home * 10 + rf });
       }
       for (const [flag, rf, empty, pass] of [['K', 8, [6, 7], [5, 6]], ['Q', 1, [2, 3, 4], [5, 4]]]) {
         const rook = b[home * 10 + rf];
@@ -510,7 +538,7 @@ function pseudo(s) {
         // Ném xoài: xa từ 2 ô, quân đầu tiên chặn đường
         if (p.x) for (let d = 1; on(f + x * d, r + up * d, s.lo); d++) {
           const j = (r + up * d) * 10 + f + x * d, t = b[j];
-          if (d > 1 && (!t || (t.color !== me && t.type !== 'k'))) out.push({ from: i, to: j, mango: true, captured: t?.type });
+          if (d > 1 && (!t || (t.color !== me && (t.type !== 'k' || t.crate)))) out.push({ from: i, to: j, mango: true, captured: guarded(t) ? 'shield' : t?.crate?.type === 'k' ? 'k' : t?.type });
           if (t) break;
         }
       }
@@ -520,28 +548,31 @@ function pseudo(s) {
 }
 function next(s, m) {
   const b = s.b.slice(), p = b[m.from], t = b[m.to];
-  const n = { b, turn: s.turn === 'w' ? 'b' : 'w', ep: -1, castle: s.castle, half: s.half + 1, lo: s.lo, hyper: s.hyper };
+  const n = { ...s, b, turn: s.turn === 'w' ? 'b' : 'w', ep: -1, half: s.half + 1 };
   if (p.type === 'p' || m.captured) n.half = 0;
-  const shielded = t && (t.type === 'h' || t.type === 'k') && t.x;
+  const shielded = guarded(t);
   // Vua hoặc tòa thành đã đi, hay vua từng bị chiếu, thì mất quyền Hyper
   const done = () => {
     for (const [c, squares] of [['w', [75, 70, 79]], ['b', [5, 0, 9]]])
       if (n.hyper.includes(c) && ((!m.mango && squares.includes(m.from)) || inCheck(n, c))) n.hyper = n.hyper.replace(c, '');
+    // Đếm nước khi không còn hủ; đủ thì úp tất cả
+    if (n.crate && !n.b.some(q => q?.crate) && ++n.ply >= CRATE_EVERY * 2) shuffle(n);
     return n;
   };
-  if (m.mango) { if (!m.laser) b[m.from] = { ...p, x: false }; b[m.to] = shielded ? { ...t, x: false } : null; return done(); }
-  if (shielded) { b[m.to] = { ...t, x: false }; return done(); } // khiên chặn: quân tấn công đứng yên
+  if (m.mango) { if (!m.laser) b[m.from] = { ...p, x: false }; b[m.to] = shielded ? strip(t) : null; return done(); }
+  if (shielded) { b[m.to] = strip(t); return done(); } // khiên chặn: quân tấn công đứng yên
   b[m.to] = m.promotion ? { type: m.promotion, color: p.color, x: false } : p;
   b[m.from] = null;
   if (m.enpassant) b[m.to + (p.color === 'w' ? 10 : -10)] = null;
   if (m.double) n.ep = (m.from + m.to) / 2;
   if (m.castle !== undefined) { const row = m.to - m.to % 10; b[row + (m.castle === 8 ? 6 : 4)] = b[row + m.castle]; b[row + m.castle] = null; }
-  if (m.hyper) { b[m.to] = { ...p, x: true, hyper: true }; b[m.hyper[1]] = b[m.hyper[0]]; b[m.hyper[0]] = null; }
+  if (m.hyper) { b[m.to] = { ...p, x: true, hyper: true }; b[m.hyper] = null; }
+  if (b[m.to]?.crate) open(n, m.to);
   for (const [flag, at] of [['K', 78], ['Q', 71], ['k', 8], ['q', 1], ['K', 75], ['Q', 75], ['k', 5], ['q', 5]])
     if (m.from === at || m.to === at) n.castle = n.castle.replace(flag, '');
   return done();
 }
-const legal = s => pseudo(s).filter(m => !inCheck(next(s, m), s.turn));
+const legal = s => lost(s, s.turn) ? [] : pseudo(s).filter(m => !inCheck(next(s, m), s.turn));
 
 class MangoChess {
   constructor(fen, opt) { this.opt = opt; this.s = fen ? JSON.parse(fen) : startState(opt); this.log = []; this.used = new Set(); }
@@ -557,10 +588,15 @@ class MangoChess {
     const found = legal(this.s).filter(m => sq(m.from) === from && sq(m.to) === to);
     const m = found.find(x => x.promotion === (promotion || 'q')) || found[0];
     if (!m) throw new Error('Nước không hợp lệ');
-    const t = this.s.b[m.to], blocked = !!t && (t.type === 'h' || t.type === 'k') && t.x;
+    const p = this.s.b[m.from], t = this.s.b[m.to], blocked = guarded(t);
     const done = { from, to, promotion: m.promotion, mango: !!m.mango, laser: !!m.laser, hit: m.mango && t && !blocked ? { type: t.type, color: t.color } : null,
       san: (m.laser ? 'Laser ' : m.mango ? 'Xoài ' : m.hyper ? 'HYPER ' : '') + this.label(from) + (m.captured ? 'x' : '-') + this.label(to) + (m.promotion ? '=' + m.promotion.toUpperCase() : '') + (blocked ? ' 🛡' : ''), prev: this.s };
-    this.s = next(this.s, m);
+    const after = next(this.s, m);
+    done.opened = blocked ? !!t.crate : !!p.crate;
+    done.crated = after.round > this.s.round;
+    done.hyper = m.hyper !== undefined || (done.opened && !!after.b[m.to]?.hyper);
+    if (m.mango && blocked && t.crate) done.opened = true;
+    this.s = after;
     this.log.push(done);
     return done;
   }
@@ -570,9 +606,11 @@ class MangoChess {
   undo() { const last = this.log.pop(); if (last) this.s = last.prev; return last; }
   history(o) { return o?.verbose ? this.log.slice() : this.log.map(x => x.san); }
   isCheck() { return inCheck(this.s, this.s.turn); }
-  isCheckmate() { return this.isCheck() && !legal(this.s).length; }
-  isStalemate() { return !this.isCheck() && !legal(this.s).length; }
-  isInsufficientMaterial() { return this.s.b.every(p => !p || p.type === 'k'); }
+  isCheckmate() { return lost(this.s, this.s.turn) || this.isCheck() && !legal(this.s).length; }
+  // Số nước mỗi bên còn lại trước khi úp hủ (null = tắt hoặc đang còn hủ)
+  untilCrate() { return this.s.crate && !this.s.b.some(p => p?.crate) ? Math.ceil((CRATE_EVERY * 2 - this.s.ply) / 2) : null; }
+  isStalemate() { return !lost(this.s, this.s.turn) && !this.isCheck() && !legal(this.s).length; }
+  isInsufficientMaterial() { return this.s.b.every(p => !p || p.type === 'k' && !p.crate); }
   isThreefoldRepetition() { const key = s => JSON.stringify([s.b, s.turn]), now = key(this.s); return this.log.filter(x => key(x.prev) === now).length >= 2; }
   isDraw() { return this.s.half >= 100 || this.isStalemate() || this.isInsufficientMaterial() || this.isThreefoldRepetition(); }
   isGameOver() { return this.isCheckmate() || this.isDraw(); }
@@ -583,7 +621,7 @@ function evaluate(s) {
   let v = 0;
   s.b.forEach((p, i) => {
     if (!p) return;
-    let x = VAL[p.type] + (p.x ? (p.type === 'h' ? 150 : p.type === 'k' ? 400 : 40) : 0) + (p.hyper ? 500 : 0);
+    let x = (p.crate ? VAL[p.crate.type === 'k' ? 'k' : p.type === 'k' ? 'q' : p.type] : VAL[p.type]) + (p.x ? (p.type === 'h' ? 150 : p.type === 'k' ? 400 : 40) : 0) + (p.hyper ? 500 : 0);
     if (p.type !== 'k') x += (8 - Math.abs(4.5 - i % 10) - Math.abs(3.5 - Math.floor(i / 10))) * 5;
     v += p.color === s.turn ? x : -x;
   });
@@ -681,15 +719,73 @@ if (typeof module !== 'undefined') module.exports = Object.assign(MangoChess, { 
 </script>
 <script>
 const $ = id => document.getElementById(id);
+/* Âm thanh tạo bằng Web Audio, không cần file */
+let audio = null, muted = false, soundPly = 0;
+try { muted = localStorage.getItem('ohio-mute') === '1'; } catch {}
+function wake() { try { audio = audio || new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch {} }
+function out(vol, dur, at, node) {
+  const g = audio.createGain();
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(.001, at + dur);
+  node.connect(g).connect(audio.destination);
+}
+function tone(freq, dur, type = 'sine', vol = .2, to = freq, delay = 0) {
+  if (muted || !audio) return;
+  const o = audio.createOscillator(), at = audio.currentTime + delay;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, at);
+  o.frequency.exponentialRampToValueAtTime(to, at + dur);
+  out(vol, dur, at, o);
+  o.start(at); o.stop(at + dur);
+}
+function noise(dur, vol, freq, to = freq, delay = 0) {
+  if (muted || !audio) return;
+  const at = audio.currentTime + delay, buf = audio.createBuffer(1, Math.ceil(audio.sampleRate * dur), audio.sampleRate), data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = audio.createBufferSource(), f = audio.createBiquadFilter();
+  src.buffer = buf; f.type = 'lowpass';
+  f.frequency.setValueAtTime(freq, at);
+  f.frequency.exponentialRampToValueAtTime(to, at + dur);
+  src.connect(f);
+  out(vol, dur, at, f);
+  src.start(at);
+}
+const notes = (list, type = 'triangle', step = .12, vol = .18) => list.forEach((n, i) => tone(n, .25, type, vol, n, i * step));
+const SFX = {
+  click: () => tone(900, .05, 'square', .05, 600),
+  move: () => { noise(.07, .5, 1800, 500); tone(180, .08, 'sine', .25, 90); },
+  capture: () => { noise(.14, .7, 3500, 400); tone(140, .14, 'triangle', .3, 60); },
+  shield: () => notes([1400, 1050, 700], 'square', .05, .08),
+  check: () => notes([880, 880], 'sawtooth', .14, .1),
+  castle: () => { SFX.move(); noise(.07, .5, 1500, 400, .13); },
+  hyper: () => { tone(200, .9, 'sawtooth', .12, 1200); notes([523, 659, 784, 1047], 'triangle', .14, .2); },
+  whoosh: () => { noise(.6, .35, 300, 3000); tone(300, .6, 'sine', .12, 900); },
+  boom: () => { noise(.7, .9, 1200, 60); tone(110, .6, 'sine', .5, 30); },
+  laser: () => { tone(2200, .55, 'sawtooth', .18, 180); tone(1100, .55, 'square', .08, 90); },
+  win: () => notes([523, 659, 784, 1047, 784, 1047]),
+  lose: () => notes([392, 330, 262, 196], 'sine', .2),
+  draw: () => notes([440, 440], 'sine', .2),
+  notify: () => notes([660, 990], 'sine', .14, .25),
+};
+function moveSound(m) {
+  if (!m || m.mango) return; // xoài và laser có tiếng riêng trong hiệu ứng
+  if (m.san.startsWith('HYPER')) SFX.hyper();
+  else if (m.san.includes('🛡')) SFX.shield();
+  else if (m.san.includes('x')) SFX.capture();
+  else if (Math.abs(m.from.charCodeAt(0) - m.to.charCodeAt(0)) === 2 && m.prev.b[(8 - +m.from.slice(1)) * 10 + 'abcdefghij'.indexOf(m.from[0])]?.type === 'k') SFX.castle();
+  else SFX.move();
+}
 let mode = null, game = null, me = 'w', state = null, room = null, socket = null;
 let sel = null, pre = null, drag = null, received = 0, token = 0, worker = null;
 
 function show(id) { for (const s of ['menu','botSetup','lobby','game','ranks','account','profile','friends','view']) $(s).hidden = s !== id; $('infoBtn').hidden = id !== 'menu'; if (id !== 'game') idle(); }
 const CASTLE = c => {
-  const fill = c === 'w' ? '#fff' : '#565b63', line = c === 'w' ? '#000' : '#f4f4f4';
-  return `<svg viewBox="0 0 40 40"><path d="M8 36v-5h4V17H9V7h5v4h4V7h4v4h4V7h5v10h-3v14h4v5z" fill="${fill}" stroke="#000" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 17h16M12 31h16" stroke="${line}" stroke-width="1.4"/><path d="M17 31v-5a3 3 0 0 1 6 0v5z" fill="${line}"/></svg>`;
+  const fill = c === 'w' ? '#fff' : '#000', line = c === 'w' ? '#000' : '#fff';
+  return `<svg viewBox="0 0 40 40"><path d="M8 36v-5h4V17H9V7h5v4h4V7h4v4h4V7h5v10h-3v14h4v5z" fill="${fill}" stroke="${c === 'w' ? '#000' : '#e8e8e8'}" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 17h16M12 31h16" stroke="${line}" stroke-width="1.4"/><path d="M17 31v-5a3 3 0 0 1 6 0v5z" fill="${line}"/></svg>`;
 };
-const piece = p => p.type !== 'h' ? `<svg viewBox="0 0 40 40"><use href="#${p.color}${p.type}"/></svg>` : CASTLE(p.color);
+// Hủ gỗ: in hình quân lúc bị úp
+const CRATE = p => `<svg viewBox="0 0 40 40"><path d="M7 9h26l3 5-3 23H7L4 14z" fill="#a8692f" stroke="#3b210b" stroke-width="1.8"/><path d="M5 15h30M6 33h28M12 16v16M28 16v16" stroke="#6d3f17" stroke-width="1.5"/><path d="M9 4h22v5H9z" fill="#c4833f" stroke="#3b210b" stroke-width="1.5"/><circle cx="20" cy="24" r="11" fill="${p.color === 'w' ? '#f7e6c4' : '#e4c28f'}" stroke="${p.color === 'w' ? '#fff' : '#000'}" stroke-width="2"/>${piece({ type: p.type, color: p.color }).replace('<svg ', '<svg x="10" y="14" width="20" height="20" ')}</svg>`;
+const piece = p => p.crate ? CRATE(p) : p.type !== 'h' ? `<svg viewBox="0 0 40 40"><use href="#${p.color}${p.type}"/></svg>` : CASTLE(p.color);
 const over = () => !!view || mode === 'bot' ? game.isGameOver() : mode !== 'online' || !!state.result || !state.ready;
 const myTurn = () => !over() && game.turn() === me;
 
@@ -764,7 +860,7 @@ function stakes(opp) {
   return `Thắng +${Math.max(2, Math.round(40 * (1 - e)))} · Thua −${Math.min(myElo() - 1, Math.max(2, Math.round(40 * e)))}`;
 }
 const session = () => { try { return localStorage.getItem('ohio-session'); } catch { return null; } };
-const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook'].filter(Boolean).join(' + ') || 'Cờ thường';
+const modeText = o => [o.mango && 'Mango', o.rook && 'Hyper Rook', o.crate && 'Hủ'].filter(Boolean).join(' + ') || 'Cờ thường';
 function showRank() {
   const e = myElo();
   $('myRank').innerHTML = badge(e, 56) + `<div><b>${account ? account.name : 'Khách'}</b><br>${RANKS[rankOf(e)][1]} · ${e} Elo${account ? '' : '<br><small>Đăng nhập để cày elo</small>'}</div>`;
@@ -787,7 +883,7 @@ function markBot() { [...$('bots').children].forEach((b, i) => b.classList.toggl
 function drawTaken() {
   const start = {}, value = { h:7, q:9, r:5, b:3, n:3, p:1 }, left = { w:{}, b:{} }, score = { w:0, b:0 };
   new MangoChess(null, game.opt).board().flat().forEach(p => { if (p?.color === 'w' && p.type !== 'k') start[p.type] = (start[p.type] || 0) + 1; });
-  game.board().flat().forEach(p => { if (p) { left[p.color][p.type] = (left[p.color][p.type] || 0) + 1; score[p.color] += value[p.type] || 0; } });
+  game.board().flat().map(p => p && (p.crate ? { ...p, type: p.crate.type } : p)).forEach(p => { if (p) { left[p.color][p.type] = (left[p.color][p.type] || 0) + 1; score[p.color] += value[p.type] || 0; } });
   for (const c of ['w','b']) {
     const o = c === 'w' ? 'b' : 'w', diff = score[c] - score[o];
     let html = '';
@@ -806,7 +902,43 @@ function idle() {
 
 let thrown = '', endShown = false;
 const GEM = '<svg viewBox="0 0 40 40"><path d="M20 2L36 20L20 38L4 20Z" fill="#ff2d55" stroke="#fff" stroke-width="4"/></svg>';
+function laserBurst(x, y, u, color) {
+  SFX.boom(); SFX.laser();
+  const glow = `box-shadow:0 0 ${u * .25}px ${color},0 0 ${u * .6}px ${color}`;
+  run(sprite('', x, y, u, `border-radius:50%;background:radial-gradient(#fff 30%,${color} 60%,transparent 72%)`), [{ scale: .2, opacity: 1 }, { scale: 2.8, opacity: 0 }], 600, 'ease-out');
+  for (const size of [1, 1.6]) run(sprite('', x, y, u * size, `border-radius:50%;border:3px solid #fff;${glow}`), [{ scale: .2, opacity: 1 }, { scale: 2.6, opacity: 0 }], 750, 'ease-out');
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8, ray = document.createElement('div');
+    ray.className = 'beam';
+    ray.style.cssText = `left:${x}px;top:${y - 3}px;width:${u * (i % 2 ? 1.6 : 2.8)}px;height:6px;rotate:${a}rad;background:#fff;${glow}`;
+    document.body.appendChild(ray);
+    run(ray, [{ scale: '0 1', opacity: 1 }, { scale: '1 1', opacity: 1, offset: .4 }, { scale: '1.3 .1', opacity: 0 }], 650, 'ease-out');
+  }
+  $('board').animate([0, -10, 9, -6, 4, 0].map(v => ({ translate: `${v}px ${v / 2}px` })), 400);
+}
+let effectAt = null;
+function crateEffects(last) {
+  if (!last || last === effectAt) return;
+  effectAt = last;
+  const box = s => $('board').querySelector(`[data-sq="${s}"]`)?.getBoundingClientRect();
+  const r = box(last.to);
+  if (!r) return;
+  const x = r.x + r.width / 2, y = r.y + r.height / 2, u = r.width;
+  if (last.opened) {
+    SFX.capture();
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * 7, d = u * (.5 + Math.random());
+      run(sprite('', x, y, u * (.1 + Math.random() * .16), `background:${i % 2 ? '#a8692f' : '#6d3f17'};border-radius:2px`), [{ translate: '0 0', rotate: '0deg', opacity: 1 }, { translate: `${Math.cos(a) * d}px ${Math.sin(a) * d + u * .5}px`, rotate: '400deg', opacity: 0 }], 650, 'ease-out');
+    }
+  }
+  if (last.hyper) laserBurst(x, y, u, '#35d7ff');
+  if (last.crated) {
+    SFX.shield(); SFX.boom();
+    $('board').animate([0, -12, 12, -9, 9, -5, 0].map(v => ({ translate: `${v}px 0` })), 600);
+  }
+}
 function laser(ax, ay, bx, by, u, color) {
+  SFX.laser();
   const len = Math.hypot(bx - ax, by - ay), h = u * .22;
   const beam = document.createElement('div');
   beam.className = 'beam';
@@ -824,6 +956,7 @@ function sprite(html, x, y, size, css = '') {
 }
 const run = (el, frames, ms, easing = 'linear') => { el.animate(frames, { duration: ms, easing, fill: 'forwards' }).onfinish = () => el.remove(); };
 function explode(x, y, u) {
+  SFX.boom();
   run(sprite('', x, y, u, 'border-radius:50%;background:radial-gradient(#fff,#ffd23f 35%,#ff7b00 60%,transparent 72%)'),
     [{ scale: .2, opacity: 1 }, { scale: 2.6, opacity: 0 }], 450, 'ease-out');
   run(sprite('', x, y, u, 'border-radius:50%;border:5px solid #ffb627'), [{ scale: .3, opacity: 1 }, { scale: 3.4, opacity: 0 }], 650, 'ease-out');
@@ -835,7 +968,9 @@ function explode(x, y, u) {
   $('board').animate([0, -8, 7, -5, 3, 0].map(v => ({ translate: `${v}px ${-v / 2}px` })), 350);
 }
 function throwMango(last) {
+  crateEffects(last);
   if (!last?.mango) { thrown = ''; return; }
+  if (last.hyper) return;
   const key = last.from + last.to;
   if (key === thrown) return;
   thrown = key;
@@ -844,9 +979,10 @@ function throwMango(last) {
   if (last.laser) {
     const shot = last.hit ? sprite(piece(last.hit), bx, by, u * .92) : null;
     laser(ax, ay, bx, by, u, game.get(last.from)?.color === 'w' ? '#35d7ff' : '#c04bff');
-    setTimeout(() => { shot?.remove(); explode(bx, by, u); }, 250);
+    setTimeout(() => { shot?.remove(); laserBurst(bx, by, u, game.turn() === 'w' ? '#c04bff' : '#35d7ff'); }, 250);
     return;
   }
+  SFX.whoosh();
   const victim = last.hit ? sprite(piece(last.hit), bx, by, u * .92) : null;
   const m = sprite(MANGO, ax, ay, u * .8), dx = bx - ax, dy = by - ay;
   m.animate([{ translate: '0 0', rotate: '0deg', scale: 1 }, { translate: `${dx / 2}px ${dy / 2 - u * 1.4}px`, rotate: '360deg', scale: 1.5 }, { translate: `${dx}px ${dy}px`, rotate: '720deg', scale: 1 }],
@@ -866,7 +1002,7 @@ function endScreen(last) {
   const d = mode === 'online' ? state.change?.[me] : null;
   $('endElo').innerHTML = mode === 'bot' ? 'Đấu bot không tính elo'
     : d == null ? 'Ván này không tính elo' : badge(state.elo[me], 40) + `${state.elo[me]} Elo (${d >= 0 ? '+' : ''}${d})`;
-  setTimeout(() => { if (endShown) $('end').hidden = false; }, last?.mango ? 1500 : 500);
+  setTimeout(() => { if (!endShown) return; $('end').hidden = false; SFX[winner ? (winner === me ? 'win' : 'lose') : 'draw'](); }, last?.mango ? 1500 : 500);
 }
 
 let view = null, ply = 0, total = null;
@@ -874,7 +1010,9 @@ const LABELS = [[20,'Nước tốt nhất','#2ecc71','★'],[80,'Nước tốt',
 let mark = null;
 function review(n) {
   const log = total.log;
+  const was = ply;
   ply = Math.max(0, Math.min(log.length, n));
+  if (ply && ply !== was) moveSound(log[ply - 1]);
   view = MangoChess.replay(log.slice(0, ply), total.opt);
   render();
   const list = ranked(view.s, 2, 1500), top = list[0];
@@ -900,6 +1038,10 @@ function closeReview() { view = total = hint = mark = null; $('review').hidden =
 
 function render() {
   if (view) { const real = game; game = view; draw(); game = real; } else draw();
+  if (!view && mode && game.log.length !== soundPly) {
+    if (game.log.length > soundPly) { moveSound(game.log.at(-1)); if (game.isCheck() && !game.isCheckmate()) SFX.check(); }
+    soundPly = game.log.length;
+  }
   adminTick();
 }
 /* Trợ giúp của admin */
@@ -981,10 +1123,10 @@ function draw() {
     if (sel === name) el.classList.add('sel');
     if (sel && canGo(sel, name)) el.classList.add(game.mangoTargets(sel).includes(name) ? 'mango' : 'can');
     if (hint && (hint.from === name || hint.to === name)) el.classList.add('hint');
-    if ((p?.type === 'h' || p?.hyper) && p.x) el.classList.add('shield', 's' + p.color);
+    if ((p?.type === 'h' || p?.hyper) && p.x && !p.crate) el.classList.add('shield', 's' + p.color);
     if (p) el.innerHTML = piece(p) + (game.hasMango(name) ? `<i>${MANGO}</i>` : '');
     if (i >= 70) el.innerHTML += `<small>${'abcdefghij'[f - lo]}</small>`;
-    if (p?.hyper) { el.innerHTML += `<i>${GEM}</i>`; }
+    if (p?.hyper && !p.crate) { el.innerHTML += `<i>${GEM}</i>`; }
     if (view && mark && (mark.from === name || mark.to === name)) {
       el.style.boxShadow = `inset 0 0 0 99px ${mark.color}88`;
       if (mark.to === name) el.innerHTML += `<em style="background:${mark.color}">${mark.sym}</em>`;
@@ -1008,6 +1150,9 @@ function draw() {
   else if (game.isCheckmate()) text = game.turn() === me ? 'Bot thắng – chiếu hết' : 'Bạn thắng! Chiếu hết';
   else if (mode === 'bot' && game.isDraw()) text = 'Ván cờ hòa';
   else text = (game.turn() === me ? 'Đến lượt bạn' : pre ? 'Đã đặt nước đi trước' : 'Đối thủ đang đi') + (game.isCheck() ? ' – Chiếu!' : '');
+  const left = game.untilCrate();
+  if (left && !over()) text += ` · Còn ${left} nước nữa là úp hủ`;
+  else if (game.s.b.some(p => p?.crate)) text += ' · Đang úp hủ';
   $('status').textContent = text;
 
   const online = mode === 'online';
@@ -1090,7 +1235,7 @@ function botPlayed(id, m) {
 function startBot() {
   closeReview();
   token++; endDrag(); sel = pre = null;
-  hint = null; mode = 'bot'; me = $('side').value; game = new MangoChess(null, { ...rules });
+  hint = null; mode = 'bot'; me = $('side').value; game = new MangoChess(null, { ...rules, seed: Math.floor(Math.random() * 1e9) });
   show('game'); render(); askBot();
 }
 
@@ -1119,7 +1264,7 @@ function connect(then) {
     socket.on('waiting', c => { $('error').textContent = `Đang chờ chủ phòng ${c} đồng ý…`; });
     socket.on('approved', d => { room = d; socket.emit('join', { code: d.code, token: d.token, elo: myElo() }); });
     socket.on('request', r => {
-      $('ask').hidden = !r;
+      $('ask').hidden = !r; if (r) SFX.notify();
       if (r) $('askText').innerHTML = `${badge(r.elo, 40)} ${r.name} (${r.elo} Elo) xin vào phòng.<br><small>${stakes(r.elo)}</small>`;
     });
     socket.on('auth', a => {
@@ -1129,7 +1274,7 @@ function connect(then) {
       showRank();
       if (a && !$('account').hidden) show('menu');
     });
-    socket.on('challenge', d => { duelCode = d.code; $('duelText').textContent = `${d.name} thách bạn đấu ván ${d.minutes} phút.`; $('duel').hidden = false; });
+    socket.on('challenge', d => { SFX.notify(); duelCode = d.code; $('duelText').textContent = `${d.name} thách bạn đấu ván ${d.minutes} phút.`; $('duel').hidden = false; });
     socket.on('social', () => { if (!$('friends').hidden) loadFriends(); });
     socket.on('authError', t => $('authError').textContent = t);
     socket.on('connect', () => {
@@ -1233,9 +1378,9 @@ demo('demoMango', 5, 4, [[1,3,W('p') + `<i>${MANGO}</i>`], [3,1,B('n'),'mango'],
 demo('demoBoard', 10, 2, ['h','r','n','b','q','k','b','n','r','h'].flatMap((t, c) => [[c, 1, W(t), c % 9 ? '' : 'shield sw'], [c, 0, W('p'), c % 9 ? '' : 'sel']]));
 
 // Bật/tắt cơ chế khi đấu bot; tắt cả hai là cờ vua thường
-const rules = { mango: true, rook: true }, roomRules = { mango: true, rook: true };
-for (const [id, set, key] of [['rMango', rules, 'mango'], ['rRook', rules, 'rook'], ['cMango', roomRules, 'mango'], ['cRook', roomRules, 'rook']]) {
-  const art = key === 'mango' ? MANGO : CASTLE('w'), name = key === 'mango' ? 'Tốt Mango' : 'Hyper Rook + bàn 10×8';
+const rules = { mango: true, rook: true, crate: true }, roomRules = { ...rules };
+for (const [id, set, key] of [['rMango', rules, 'mango'], ['rRook', rules, 'rook'], ['cMango', roomRules, 'mango'], ['cRook', roomRules, 'rook'], ['rCrate', rules, 'crate'], ['cCrate', roomRules, 'crate']]) {
+  const art = { mango: MANGO, rook: CASTLE('w'), crate: CRATE({ type: 'r', color: 'w' }) }[key], name = { mango: 'Tốt Mango', rook: 'Hyper Rook + bàn 10×8', crate: 'Hủ ngẫu nhiên' }[key];
   const paint = () => { $(id).classList.toggle('on', set[key]); $(id).setAttribute('aria-pressed', set[key]); $(id).innerHTML = `${art}<b>${name}</b><br>${set[key] ? 'Đang bật' : 'Đang tắt'}`; };
   $(id).onclick = () => { set[key] = !set[key]; paint(); };
   paint();
@@ -1352,6 +1497,15 @@ $('setElo').onclick = async () => {
   $('adminMsg').textContent = r.error || `Elo hiện tại: ${r.me.elo}`;
 };
 $('endReview').onclick = () => { $('end').hidden = true; $('analyse').click(); };
+
+document.addEventListener('pointerdown', wake, true);
+document.addEventListener('click', e => { wake(); if (e.target.closest('button, select, input[type=checkbox]')) SFX.click(); }, true);
+const paintMute = () => {
+  $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="${muted ? 'M17 9l5 6M22 9l-5 6' : 'M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12'}"/></svg>`;
+  $('mute').setAttribute('aria-label', muted ? 'Bật âm thanh' : 'Tắt âm thanh');
+};
+$('mute').onclick = () => { muted = !muted; try { localStorage.setItem('ohio-mute', muted ? '1' : '0'); } catch {} paintMute(); };
+paintMute();
 
 // Mở từ liên kết mời
 const invite = new URLSearchParams(location.search).get('room');

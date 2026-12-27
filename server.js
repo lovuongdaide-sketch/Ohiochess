@@ -30,9 +30,10 @@ const other = c => (c === 'w' ? 'b' : 'w');
 function newGame(room) {
   clearTimeout(room.flag);
   Object.assign(room, {
-    chess: new MangoChess(null, room.opt), time: { w: room.ms, b: room.ms },
+    seed: crypto.randomInt(1e9), time: { w: room.ms, b: room.ms },
     since: null, result: null, change: null, assisted: null, last: null, rematch: new Set()
   });
+  room.chess = new MangoChess(null, { ...room.opt, seed: room.seed });
 }
 
 function timeNow(room) {
@@ -83,7 +84,7 @@ function send(code) {
   const state = {
     turn: c.turn(), check: c.isCheck(), last: room.last,
     history: c.history(), moves: c.log.map(({ from, to, promotion }) => ({ from, to, promotion })), time: timeNow(room), running: !!room.since,
-    result: room.result, opt: room.opt, assisted: room.assisted,
+    result: room.result, opt: { ...room.opt, seed: room.seed }, assisted: room.assisted,
     name: { w: room.players.w?.name, b: room.players.b?.name }, change: room.change,
     elo: { w: room.players.w?.elo, b: room.players.b?.elo }, rematch: [...room.rematch],
     players: { w: !!room.players.w?.id, b: !!room.players.b?.id },
@@ -213,7 +214,7 @@ io.on('connection', socket => {
     let c;
     do c = crypto.randomBytes(3).toString('hex').toUpperCase(); while (rooms.has(c));
     const minutes = [1, 3, 5, 10, 15, 30].includes(+data?.minutes) ? +data.minutes : 10;
-    const room = { players: {}, ms: minutes * 60000, opt: { mango: data?.mango !== false, rook: data?.rook !== false } };
+    const room = { players: {}, ms: minutes * 60000, opt: { mango: data?.mango !== false, rook: data?.rook !== false, crate: data?.crate !== false } };
     newGame(room);
     rooms.set(c, room);
     enter(c, Math.random() < 0.5 ? 'w' : 'b', crypto.randomUUID(), who());
